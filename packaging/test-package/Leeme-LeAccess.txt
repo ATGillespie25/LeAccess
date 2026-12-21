@@ -41,9 +41,8 @@ hasta 5 segundos: pulsa el boton nuevo, o la tecla con las teclas Control,
 Mayus y Alt que quieras mantener. Escape, el boton del mod o el tiempo agotado
 cancelan. Cuadrado (P) borra el atajo y Triangulo (Supr) restaura el
 predeterminado. Si otro comando del mismo dispositivo tenia ese atajo, se lo
-quita y el menu lo dice. El boton del mod (Create, o L3 en otros mandos) y Atras
-o View no se pueden asignar; L3 solo cuando la opcion "L3 como boton del mod"
-esta desactivada. Los gestos del stick derecho solo funcionan con el escaner del
+quita y el menu lo dice. El boton del mod y Create o View no se pueden asignar;
+L3 solo cuando el boton del mod es "Create o Ver". Los gestos del stick derecho solo funcionan con el escaner del
 stick derecho activado. El atajo de teclado del propio menu se puede cambiar,
 pero no borrar. Los atajos se guardan en las secciones [Controller bindings] y
 [Keyboard bindings] de BepInEx/config/LeAccess.cfg; las opciones antiguas
@@ -69,11 +68,21 @@ escribir con el teclado fisico. Despues baja al boton Enviar.
 BOTON DEL MOD
 En DualSense y DualShock 4 es Create (Share). En mandos Xbox y otros, el boton
 View/Select abre el menu del mando del juego, asi que el boton del mod es L3
-(pulsar el stick izquierdo). En esos mandos L3 ya no abre el mapa superpuesto
-durante el juego (es un mapa solo visual); en los menus L3 sigue comparando
-objetos y funcionando en la forja. Donde este texto dice Create, en esos mandos
-usa L3. Para volver a View/Select, en BepInEx/config/LeAccess.cfg cambia
-LeftStickOnOtherPads = true por false.
+(pulsar el stick izquierdo). Donde este texto dice Create, en esos mandos usa L3.
+En la pagina Mando del grupo Controles puedes elegir "Boton del mod":
+Automatico (lo anterior), Create o Ver en todos los mandos, o L3 en todos.
+Durante el juego el boton del mod pierde su accion del juego; con L3 no se abre
+el mapa superpuesto (es un mapa solo visual) y en los menus L3 sigue comparando
+objetos y funcionando en la forja. La excepcion es View en mandos que no son de
+PlayStation: sigue abriendo tambien la rueda de menus del mando.
+
+Ahi mismo, "Dejar fijado el boton del mod" (desactivado al principio): un toque
+corto lo deja activado sin mantenerlo. Un segundo clic, una octava mas grave,
+indica que se ha desactivado: tras 5 segundos sin comandos, o si vuelves a
+pulsarlo, mueves el stick izquierdo, pulsas un boton sin comando, abres el menu
+del mod o sales del juego en el mundo. Un boton que sigas pulsando en ese momento
+no hace nada hasta que lo sueltes. En las pantallas de inicio de sesion y de
+entrada, pulsar el boton del mod todavia puede hacer algo del juego.
 
 USO Y PRUEBAS
 Navega con el mando como en el juego. Pulsa el stick derecho hacia arriba para

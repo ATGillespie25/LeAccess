@@ -28,8 +28,12 @@ travel and play online with other people. Just know what you are getting into.
 - **A controller.** The mod is built around the game's controller mode; the keyboard only has a few mod shortcuts.
   - DualSense (what I use) or DualShock 4: the **Create** (Share) button is the mod button.
   - Xbox and other controllers: their View/Select button opens the game's controller menu, so **L3** (clicking the
-    left stick) is the mod button instead. On those pads L3 no longer toggles the game's overlay map during gameplay
-    (it is a purely visual map). In menus L3 still does what the game says: comparing items, forging and so on.
+    left stick) is the mod button instead.
+  - "Mod button", on the Controller page of the settings menu, changes this: Automatic (the two lines above), Create or
+    View on every pad, or L3 on every pad. The mod button's own game action is off during gameplay, so with L3 there is
+    no overlay map toggle there (it is a purely visual map). In menus L3 still does what the game says: comparing items,
+    forging and so on. View on a non-PlayStation pad is the exception: it keeps opening the game's controller menu wheel
+    too.
 - **Internet on the first launch**, so the loader can download some Unity files. You do not need to install .NET; it is
   in the package.
 
@@ -128,6 +132,12 @@ The game assumes you know what you are doing, so a few things are worth knowing:
   passives, map, forge and the rest. The wheel is read as you move the right stick.
 - Holding the mod button alone plays a click and pauses the game's actions on the other buttons, so Square and Cross do
   what the mod says instead of casting or interacting. Let go and they work again.
+- With "Latch the mod button" on (off by default, Controller page), a short tap keeps the mod button on, so you can use
+  its commands one button at a time. A second click, an octave lower, says it went off: after 5 seconds without a
+  command, when you press the mod button again, move the left stick, press a button with no command, open the settings
+  menu or leave gameplay. A button you are still holding then does nothing until you let it go.
+- The login and landing screens read the controller by their own route, so a press of the mod button can still act
+  there.
 - The right stick on its own still gives your minions orders, and the mod says them ("Minions: attack X").
 - The screen readers' keys (Ctrl, Shift, Alt, Insert, Caps Lock) do not throw the game out of controller mode, so you
   can silence speech without losing your place in a menu.
@@ -146,7 +156,7 @@ remapped buttons.
 
 PlayStation names are used below. On an Xbox pad: Cross is A, Circle is B, Square is X, Triangle is Y, L1/R1 are LB/RB,
 L2/R2 are LT/RT, Options is Menu and the touchpad is View. "Mod button" means Create on PlayStation pads and L3 on
-everything else.
+everything else, unless you change it (see "What you need").
 
 ### Menus
 
@@ -169,7 +179,7 @@ everything else.
 | Circle | Dodge |
 | L1 | Potion |
 | R3 | Town portal |
-| L3 | Overlay map (PlayStation pads only; on other pads it is the mod button) |
+| L3 | Overlay map (not while L3 is the mod button) |
 | D-pad left | Minion AI on/off |
 | D-pad right | Dungeon ability |
 | Right stick | Minion orders (spoken) |
@@ -190,7 +200,7 @@ These are the defaults; every command here can be rebound in the Controls group 
 | Circle | Repeat the selected scanner entry with its current distance and direction; while a route trace is guiding you, the route's current stretch with the steps left |
 | R2 | Guide to the selected entry by route trace: speaks the route stretch by stretch with a countdown to each turn, and no pings; again cancels. On the entry Cross already locked, it switches that guidance to the trace |
 | R1 | Next minion: its name and life percent, or the count on a group card; after a 10-second pause it starts again at the first |
-| L1 | Open or close the settings menu (L3 + L1 also works on every pad) |
+| L1 | Open or close the settings menu |
 
 The scanner categories, in order: blood trail (only during the Rage of Morditas hunt), exit, portal, waypoint, unexplored room, room, quest, NPC, player, last death, stash,
 enemy (everything on screen), treasure (chests), shrine, object (levers, notes, the forge and other things you can use),
@@ -257,7 +267,7 @@ These are the defaults; every one can be changed in the Controls group of the se
 ### Settings menu
 
 Every mod option, with a glossary of the mod's sounds. It opens anywhere, from the main menu to gameplay, with L1 while
-Create or L3 is held (Ctrl+F1 on the keyboard); the same chord closes it. Both chords can be changed (see "Rebinding commands"). While it is open the game gets no input but
+the mod button is held (Ctrl+F1 on the keyboard); the same chord closes it. Both chords can be changed (see "Rebinding commands"). While it is open the game gets no input but
 keeps running, so open it somewhere safe. Changes are saved at once.
 
 | Button | Keyboard | Description |
@@ -281,7 +291,8 @@ distances** (how far each kind of object carries; 0 follows the object distance)
 
 The **Controls** group has a **Controller** page and a **Keyboard** page. Each lists every mod command (the settings menu
 itself, the scanner's category and entry moves, repeat, beacon lock, route trace, and the life and mana, gold, level and
-minion reports) with its current button or key, or "unbound". The tables above are the defaults.
+minion reports) with its current button or key, or "unbound". The tables above are the defaults. The Controller page
+starts with the **Mod button** choice and **Latch the mod button**.
 
 - Cross (Enter on the keyboard) on a command says to press the new input and waits five seconds. Press the button, or
   the key with any Ctrl, Shift and Alt you want held, and it is bound. Escape, the mod button or the timeout cancels.
@@ -290,9 +301,8 @@ minion reports) with its current button or key, or "unbound". The tables above a
 - Square (P on the keyboard) clears the binding; Triangle (Delete) restores the default.
 - A chord already used by another command on the same device moves to the one you are binding, and the menu says which
   command is now unbound.
-- The mod button (Create on PlayStation pads, L3 on others by default) cannot be bound, because the commands are chords
-  with it and the game's own buttons are paused under it. On other pads Back or View is never bindable either, and L3
-  becomes bindable only when "L3 as the mod button" is off.
+- The mod button cannot be bound, because the commands are chords with it and the game's own buttons are paused under
+  it. Create or View is never bindable, and L3 becomes bindable only when the mod button is Create or View.
 - The keyboard shortcut for the settings menu can be changed but never cleared, and no other command can take it, so
   the menu always stays reachable.
 
@@ -300,7 +310,8 @@ Bindings are saved in the `[Controller bindings]` and `[Keyboard bindings]` sect
 command, with the value `default`, `none`, a pad position such as `FaceSouth` or `RightStickUp`, or a key chord such as
 `Ctrl+B`. The old `Vitals.ReportKey`, `Vitals.ReportWithControllerView`, `Mod menu.OpenKey` and
 `Mod menu.ControllerShortcut` options no longer exist; their values are carried into the new entries the first time
-you start the game.
+you start the game. `Exploration.LeftStickOnOtherPads` is gone too: if you had turned it off, `ModButton` starts as
+`Back`.
 
 ## Configuration
 
@@ -310,7 +321,8 @@ launch; edit that file only with the game closed. The most useful ones:
 | Section | Option | What it does |
 |---|---|---|
 | Localization | `Language` | `auto` follows the game's text language; or force `en`, `es`, `fr`, `de`, `pt`, `pl`, `ru`, `ko`, `zh` or `ja` |
-| Exploration | `LeftStickOnOtherPads` | L3 as the mod button on non-PlayStation pads (default on) |
+| Controller bindings | `ModButton` | `default` (Create on PlayStation, L3 elsewhere), `Back` (Create or View) or `LeftStickPress` (L3) |
+| Controller bindings | `LatchModButton` | A tap keeps the mod button on (default off) |
 | Exploration | `RouteLegs` | How many stretches of a detour the scanner reads (default 4; 0 reads only the first heading) |
 | Audio | `MasterVolume` | Volume of every mod sound (speech is not affected) |
 | World object sound volumes / ranges | One key per kind (`Gold`, `Rune`, `Shrine`, `ZoneExit`...) | Each object sound's own volume (0-200%) and distance (0 follows `LoopRange`) |

@@ -191,7 +191,7 @@ run before vitals in `MenuAccessibility.LateUpdate`). Tests: `LeAccess.Explorati
   hacia X", arrival, route lost, target lost; same entry again cancels, another retargets
   (a refused retarget keeps the old lock).
 - Live checks: Create+Square/Cross never cast or interact, and buttons always come back
-  (`[Exploration input] game button bindings paused/restored` log lines); quest markers
+  (`[Controls] game bindings held off: N` log lines); quest markers
   with the minimap hidden (`[Exploration] ... objectives=` status every 10 s); floor checks
   on a bridge (`unverified_floors` in the beacon status); performance of the 20 Hz map ticks.
 - Not done yet: configurable modifier for pads without Create (8BitDo 2C, Xbox One), saving
@@ -478,21 +478,18 @@ other level is still the user's to find.
 
 ## L3 as the mod button on non-PlayStation pads (2026-10-10)
 
+The config option and the overlay-map disabling described here were replaced by the `ModButton` choice and
+`ModifierHold`, which frees the mod button by physical element: see
+[controls-bindings.md](controls-bindings.md#the-mod-button). The report and pad findings below still hold.
+
 User report: on pads with only Start and Select, Select (Rewired template `back`, the button the mod reads as Create)
 opens the game's controller menu, so the scanner was unusable. On PlayStation pads the touchpad opens that menu and
 Create has no action (binding run, 2026-10-03). The user chose L3 and asked that it apply only off the DualSense and
 that L3 keep working in menus.
 
 - Pad kind: the game's own `EpochInputManager.REWIRED_DUALSENSEGUID` / `REWIRED_DUALSHOCK4GUID` compared with
-  Rewired `Joystick.hardwareTypeGuid` (`LeftStickModifier.IsPlayStation`). Both PlayStation pads keep `back`.
-- Other pads read `IGamepadTemplate.leftStick.press` as the modifier (`ModifierChoice`, config
-  `[Exploration] LeftStickOnOtherPads`, default true; false restores `back`).
-- The L3 press would toggle `InputActions.OverlayMap` (38, purely visual). While gameplay owns input (the existing
-  gate: `ControllerManager` on `DefaultMap`, no menu navigable), every enabled joystick `ActionElementMap` of those
-  pads with that action id is disabled, recorded in a `BindingSuppression` ledger and restored on leaving gameplay,
-  controller change, errors and cleanup. Menu maps (item comparison, forge) are never touched.
-- Log: `[Exploration input] L3 is the mod button; overlay map bindings off in gameplay: N` (once per change).
-  `N = 0` would mean the pad's layout has no overlay-map button binding.
+  Rewired `Joystick.hardwareTypeGuid` (`PadTemplateReader.IsPlayStation`).
+- L3 is read as `IGamepadTemplate.leftStick.press`. Its game action is `InputActions.OverlayMap` (38, purely visual).
 - "Choose a destination" hint names L3 on those pads (`exploration.scanner.no_selection_l3`).
 - Not verified with an Xbox pad; Steam Input presents PlayStation pads as XInput, which would make L3 the mod button.
 ExplorationInput 49 checks, Localization 5720.

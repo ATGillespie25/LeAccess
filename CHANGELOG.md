@@ -3,6 +3,22 @@
 What changed in LeAccess, day by day, newest first. Each heading gives the day and the version that first shipped
 those changes. It is written from the commit history; internal notes, status updates and merges are left out.
 
+## Unreleased
+
+Added:
+
+- A "Mod button" choice on the Controller page of the settings menu: Automatic (Create on PlayStation pads, L3 on
+  others), Create or View on every pad, or L3 on every pad. It replaces the "L3 as the mod button" option; if you had
+  that off, you now have "Create or View". View on a pad other than PlayStation still opens the game's controller menu
+  wheel as well.
+- "Latch the mod button" (off by default): a short tap keeps it on until you use it again, move, press a button with no
+  command or wait 5 seconds, with a lower click when it goes off.
+
+Changed:
+
+- The mod button's own game action is now off during gameplay whichever button it is, respecting in-game rebinds.
+- The settings menu chord uses the mod button only; L3 plus L1 no longer opens it where Create is the mod button.
+
 ## 16 December 2026 — version 0.2.13
 
 - The scanner now lists potions, experience tomes and favor tomes. It also lists loot within sound range even

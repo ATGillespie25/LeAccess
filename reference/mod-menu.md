@@ -1,22 +1,22 @@
 # Mod settings menu and sound glossary
 
 Requested 2026-10-11 (a player, relayed by the user): every mod option in an in-game menu, a glossary of the audio
-cues, group and individual volumes and distances for every object with a sound, opened with Create + L1 or L3 + L1
+cues, group and individual volumes and distances for every object with a sound, opened with Create + L1 or L3 + L1 (now the mod button and L1)
 from the main menu or gameplay alike.
 
 ## Opening
 
-- Controller: the pad input bound to the settings menu command (L1 by default) pressed while Create (PlayStation
-  pads), L3 (every pad) or the mod button (Back/View on other pads when `Exploration/LeftStickOnOtherPads` is off) is
-  held. The same chord closes it. Keyboard: the bound chord, Ctrl+F1 by default, matched exactly like every other mod
-  chord. Both are rebindable in the Controls pages ([controls-bindings.md](controls-bindings.md)); the keyboard one can
-  be changed but never cleared or taken by another command, so the menu always has a way in.
-- While a chord modifier is held, the game's own binding of the chord's button on that pad is switched off, so the
+- Controller: the pad input bound to the settings menu command (L1 by default) pressed while the pad's mod button is
+  held or latched ([controls-bindings.md](controls-bindings.md#the-mod-button)). The same chord closes it. Keyboard: the
+  bound chord, Ctrl+F1 by default, matched exactly like every other mod chord. Both are rebindable in the Controls pages;
+  the keyboard one can be changed but never cleared or taken by another command, so the menu always has a way in.
+- While the mod button is down, the game's own binding of the chord's button on that pad is switched off, so the
   chord does not also drink a potion (gameplay L1) or change an era (world map). The element id comes from the
   template: `leftShoulder1.source` (`IControllerTemplateButtonSource`) `.target.elementIdentifierId` for a button, the
   trigger's axis target for L2/R2 (`PadTemplateReader`); the interop has no usable `GetElementTargets` on
-  `IGamepadTemplate`. Right-stick directions cannot be held back (logged). They come back once the button and the
-  modifier are up (`MenuChordGuard`).
+  `IGamepadTemplate`. Right-stick directions cannot be held back (logged). `ModifierHold` gives the button back once it
+  and the mod button are up.
+- Opening the menu drops a latched mod button.
 
 ## While open
 
@@ -142,7 +142,7 @@ output start (their details say so).
 Log lines: `[Mod menu] opened`, `closed; other announcements held back: N`, `game input paused: N controller maps
 off, UI navigation off: N, game controller map held: True, button listeners off: N` / `resumed: N of M controller maps on`
 (N below M: a controller left while open), `game controller map chosen again` (only when a panel map was held), `maps turned back on by the game while open: N` (should not appear), `game button holds cancelled while open: N`,
-`<input> bindings held back while a chord modifier is down: N`, `option without menu text: Section/Key`.
+`[Controls] game bindings held off: N`, `option without menu text: Section/Key`.
 
 Verified live (2026-10-11): the L1 guard (9 and 10 L1 bindings held back on a DualSense, no potion). Verified live
 (2026-10-11 afternoon, virtual XInput pad through ViGEm, online, Lagoon): open with Ctrl+F1, arrows, D-pad and stick in

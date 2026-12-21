@@ -25,7 +25,7 @@ Static analysis of `GameAssembly.dll` (build 25764382, Capstone, read-only). RVA
 
 While Create is held, `ExplorationInput` sets `canControllerMinionCommand = false` every frame, so the scanner flick
 no longer issues a minion command (no marker, no exception). Without Create the stick is untouched. The log line
-`[Exploration input] game minion command held back while Create is down` appears once per hold when the flag was
+`[Exploration input] game minion command held back while the mod button is on` appears once per hold when the flag was
 armed. The action-40 button path is not blocked (no controller button is bound to it in the verified layout).
 
 ## Spoken commands (2026-10-08, polling, no hook)

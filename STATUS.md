@@ -35,8 +35,10 @@ unheard by players unless a known issue says otherwise.
   ([menu audit](reference/menu-visibility.md), [announcements](reference/announcement-lifecycle.md),
   [settings](reference/settings-reading.md)).
 - Mod menu: every option in five groups, a glossary of the mod's sounds, per-kind volume, distance and repeat speed;
-  hold Create or L3 and press L1, or Ctrl+F1. Blocking game input while open is confirmed on the landing screen only
+  hold the mod button and press L1, or Ctrl+F1. Blocking game input while open is confirmed on the landing screen only
   ([mod menu](reference/mod-menu.md)).
+- Mod button: automatic, Create or View, or L3 choice; its game action freed in gameplay; optional tap latch. Built
+  and host-tested, unheard in game ([controls](reference/controls-bindings.md#the-mod-button)).
 - Localization: mod speech in the game's ten languages, following a Settings language change live (confirmed);
   catalogs other than Spanish are unreviewed by native speakers ([localization](reference/localization.md)).
 - First login, character creation and selection: terms, display name and email forms, class carousel, masteries,
@@ -71,7 +73,7 @@ unheard by players unless a known issue says otherwise.
   level ups and points, minion orders and minion life ([vitals](reference/vitals-api.md),
   [progression](reference/progression.md), [minion orders](reference/minion-commands.md),
   [minion life](reference/minion-health.md)).
-- Exploration scanner and beacon: D2R-style categories on Create or L3 plus the right stick, explored ground shared by
+- Exploration scanner and beacon: D2R-style categories on the mod button plus the right stick, explored ground shared by
   all characters, routes over explored ground, ways toward targets beyond it, the game's own NavMesh path where the grid
   cannot link; offline scanner and beacon confirmed ([exploration](reference/exploration-mode.md)).
 - Radar: reactive wall cues with dynamic openings, optional wall tones, wall bump and silenced footsteps at walls
@@ -127,7 +129,9 @@ original author tests independently; do not launch the game without a new reques
 5. 0.2.4 and later: the character sheet's other tabs, the mod menu groups, `RepeatSpeed`, Nemesis and Morditas item
    details, minion life, and with shared exploration the `shared.bin` merge, frame cost on a large saved map and no
    false "Dead end" right after entering a room.
-6. Mod menu: the DualSense chord (L1 with Create), the startup version sentence, and input blocking in game panels and
+6. Mod button: L3 freed and back to normal in menus, the latch (does clicking L3 tilt the stick past 0.3?), the two
+   clicks, and the login and landing screens, which read the pad through Unity's own input, so a press can act there.
+   Mod menu: the DualSense chord (L1 with Create), the startup version sentence, and input blocking in game panels and
    gameplay. Xbox pads: L3 as the mod button (unverified).
 7. Earlier unheard batches, first: NVDA reconnect during quest and vitals changes, forge preview and unavailable
    reasons, leaving and re-entering a Morditas gauntlet, rune and glyph selection, stash and shop tabs, filter bounds,
