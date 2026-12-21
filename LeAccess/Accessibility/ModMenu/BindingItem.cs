@@ -57,22 +57,24 @@ internal sealed class BindingItem : MenuItem
         : ChordNames.Key(binding.Key);
 }
 
-/// <summary>The Controls group: a controller page and a keyboard page listing every bindable command.</summary>
+/// <summary>The Controls group: a controller page (the mod button options, then every bindable command) and a keyboard
+/// page listing every bindable command.</summary>
 internal static class ControlsPages
 {
-    internal static PageItem Build(BindingSet set, Func<PadFamily> family)
+    internal static PageItem Build(BindingSet set, Func<PadFamily> family, IEnumerable<MenuItem> padOptions)
     {
         var pages = new List<MenuItem>
         {
-            Page("controls.page.pad", set, BindingDevice.Pad, family),
-            Page("controls.page.keyboard", set, BindingDevice.Keyboard, family)
+            Page("controls.page.pad", set, BindingDevice.Pad, family, padOptions),
+            Page("controls.page.keyboard", set, BindingDevice.Keyboard, family, null)
         };
         return new PageItem(new MenuPage(ModText.Get("menu.group.controls"), pages));
     }
 
-    private static PageItem Page(string title, BindingSet set, BindingDevice device, Func<PadFamily> family)
+    private static PageItem Page(string title, BindingSet set, BindingDevice device, Func<PadFamily> family,
+        IEnumerable<MenuItem> first)
     {
-        var items = new List<MenuItem>();
+        var items = new List<MenuItem>(first ?? Array.Empty<MenuItem>());
         foreach (var command in ModCommands.Bindable) items.Add(new BindingItem(set, command, device, family));
         return new PageItem(new MenuPage(ModText.Get(title), items));
     }

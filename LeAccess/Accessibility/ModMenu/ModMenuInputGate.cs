@@ -1,88 +1,38 @@
 using System;
 using System.Collections.Generic;
 using LeAccess.Accessibility.Controls;
-using LeAccess.Accessibility.Exploration;
 using Rewired;
 using static LeAccess.Accessibility.Navigation.NavigationObjectLifetime;
 
 namespace LeAccess.Accessibility.ModMenu;
 
-/// <summary>Keeps the game from hearing the menu chord's button while a chord modifier is held (L1 by default: a potion in
-/// gameplay, an era on the map). Works on whatever the ModMenu pad binding names: a button element, or a trigger's axis.</summary>
+/// <summary>Keeps the game from hearing the menu chord's button while the mod button is on (L1 by default: a potion in
+/// gameplay, an era on the map). Works on whatever the ModMenu pad binding names: a button element, or a trigger's axis.
+/// ModifierHold does the switching and gives the button back once it is up.</summary>
 internal static class MenuChordGuard
 {
-    private readonly struct Suppressed
-    {
-        internal readonly ActionElementMap Element;
-        internal readonly Joystick Joystick;
-        internal readonly int ButtonId;
-        internal readonly bool IsAxis;
-        internal Suppressed(ActionElementMap element, Joystick joystick, int buttonId, bool isAxis)
-        { Element = element; Joystick = joystick; ButtonId = buttonId; IsAxis = isAxis; }
-    }
-
-    // A trigger still pulled this far keeps its binding off after the modifier is up.
-    private const float TriggerHeld = 0.2f;
-
-    private static readonly BindingSuppression<Suppressed> Ledger = new();
-    private static readonly HashSet<int> HeldJoysticks = new();
-    private static PadInput _held;
     private static string _failure, _logged;
 
-    internal static void Hold(Player player, Joystick joystick, IGamepadTemplate template, PadInput input)
+    /// <summary>Starts a frame: what was asked for last frame is forgotten.</summary>
+    internal static void Clear() => ModifierHold.ChordElements.Clear();
+
+    internal static void Hold(Joystick joystick, IGamepadTemplate template, PadInput input)
     {
-        if (input != _held) { Release(); _held = input; }
-        if (input == PadInput.None || !HeldJoysticks.Add(joystick.id)) return;
+        if (input == PadInput.None) return;
         try
         {
             bool trigger = PadTemplateReader.IsTrigger(input);
             int element = trigger ? PadTemplateReader.TriggerElement(template, input, out _)
                 : PadTemplateReader.ButtonElement(template, input);
-            if (element < 0)
+            if (element >= 0)
             {
-                string unsupported = $"[Mod menu] {input} cannot be held back while a chord modifier is down";
-                if (unsupported != _logged) Plugin.Log.LogInfo(_logged = unsupported);
+                ModifierHold.ChordElements.Add(new PadElement(joystick.id, element, trigger));
                 return;
             }
-            var maps = player.controllers.maps.GetMaps(ControllerType.Joystick, joystick.id);
-            int mapCount = maps.TryCast<Il2CppSystem.Collections.Generic.ICollection<ControllerMap>>()?.Count ?? 0;
-            int before = Ledger.Count;
-            for (int m = 0; m < mapCount; m++)
-            {
-                var map = maps[m];
-                if (map is null || map.WasCollected) continue;
-                var elements = map.AllMaps;
-                int elementCount = elements.TryCast<Il2CppSystem.Collections.Generic.ICollection<ActionElementMap>>()?.Count ?? 0;
-                for (int e = 0; e < elementCount; e++)
-                {
-                    var item = elements[e];
-                    if (item is null || item.WasCollected || !item.enabled || item.elementIdentifierId != element ||
-                        item.elementType != (trigger ? ControllerElementType.Axis : ControllerElementType.Button)) continue;
-                    item.enabled = false;
-                    Ledger.Record(new Suppressed(item, joystick, element, trigger));
-                }
-            }
-            string message = $"[Mod menu] {input} bindings held back while a chord modifier is down: {Ledger.Count - before}";
-            if (message != _logged) Plugin.Log.LogInfo(_logged = message);
+            string unsupported = $"[Mod menu] {input} cannot be held back while the mod button is down";
+            if (unsupported != _logged) Plugin.Log.LogInfo(_logged = unsupported);
         }
         catch (Exception ex) { Report(ex); }
-    }
-
-    /// <summary>Gives the button back once it is up; the modifier is already up.</summary>
-    internal static void ReleaseWhenUp()
-    {
-        HeldJoysticks.Clear();
-        if (Ledger.Count == 0) return;
-        Ledger.ReleaseWhenUp(item => !item.Joystick.WasCollected && (item.IsAxis
-                ? Math.Abs(item.Joystick.GetAxisById(item.ButtonId)) > TriggerHeld
-                : item.Joystick.GetButtonById(item.ButtonId)),
-            item => { if (!item.Element.WasCollected) item.Element.enabled = true; });
-    }
-
-    internal static void Release()
-    {
-        HeldJoysticks.Clear();
-        Ledger.RestoreAll(item => { if (!item.Element.WasCollected) item.Element.enabled = true; });
     }
 
     private static void Report(Exception ex)

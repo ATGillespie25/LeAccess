@@ -91,13 +91,45 @@ internal static class PadTemplateReader
         return button is not null && !button.WasCollected && button.value;
     }
 
-    // The pad's own mod button: Back (Create on PlayStation pads) or L3 on other pads (reference/exploration-mode.md).
-    internal static PadInput Modifier(Joystick joystick, bool leftStickOnOtherPads) =>
-        ModifierChoice.For(LeftStickModifier.IsPlayStation(joystick), leftStickOnOtherPads) == ModifierButton.LeftStick
-            ? PadInput.LeftStickPress : PadInput.Back;
+    // The game's own Rewired hardware ids for its PlayStation pads.
+    internal static bool IsPlayStation(Joystick joystick)
+    {
+        var guid = joystick.hardwareTypeGuid;
+        return guid.Equals(EpochInputManager.REWIRED_DUALSENSEGUID) || guid.Equals(EpochInputManager.REWIRED_DUALSHOCK4GUID);
+    }
 
-    internal static PadFamily Family(Joystick joystick) =>
-        LeftStickModifier.IsPlayStation(joystick) ? PadFamily.PlayStation : PadFamily.Xbox;
+    // The pad's own mod button (reference/controls-bindings.md).
+    internal static PadInput Modifier(Joystick joystick) => ModButtons.For(ModBindings.ModButton, IsPlayStation(joystick));
+
+    internal static PadFamily Family(Joystick joystick) => IsPlayStation(joystick) ? PadFamily.PlayStation : PadFamily.Xbox;
+
+    // Whether any input other than the pad's mod button is down.
+    internal static bool AnyOtherDown(IGamepadTemplate template, PadInput modifier, float triggerHeld)
+    {
+        foreach (var input in ButtonInputs)
+            if (input != modifier && Down(template, input)) return true;
+        var left = template.leftShoulder2;
+        if (left is not null && !left.WasCollected && left.value > triggerHeld) return true;
+        var right = template.rightShoulder2;
+        return right is not null && !right.WasCollected && right.value > triggerHeld;
+    }
+
+    internal static bool TriggersAtRest(IGamepadTemplate template)
+    {
+        const float Rest = 0.02f;
+        var left = template.leftShoulder2;
+        var right = template.rightShoulder2;
+        return (left is null || left.WasCollected || left.value <= Rest) && (right is null || right.WasCollected || right.value <= Rest);
+    }
+
+    // The left stick's distance from rest.
+    internal static float LeftStickPush(IGamepadTemplate template)
+    {
+        var stick = template.leftStick;
+        if (stick is null || stick.WasCollected) return 0;
+        var value = stick.value;
+        return (float)Math.Sqrt(value.x * value.x + value.y * value.y);
+    }
 
     // The pad's own element id behind a button-type input, or -1 when the template does not say.
     internal static int ButtonElement(IGamepadTemplate template, PadInput input)

@@ -29,7 +29,14 @@ internal static class ModBindings
     private static int _keysVersion = -1;
     private static readonly HashSet<string> LoggedKeys = new();
 
+    private static ConfigEntry<string> _modButton;
+    private static ConfigEntry<bool> _latch;
+
     internal static BindingSet Set { get; private set; }
+
+    internal static ModifierChoice ModButton => ModButtons.Parse(_modButton?.Value);
+
+    internal static bool LatchModButton => _latch?.Value ?? false;
 
     internal static void Initialize(ConfigFile config)
     {
@@ -41,26 +48,39 @@ internal static class ModBindings
             store.Entries[(command, BindingDevice.Pad)] = config.Bind(PadSection, id, BindingText.Default,
                 $"Controller button for {id}, pressed while the mod button is held. Values: default, none, or a position: " +
                 "FaceSouth, FaceEast, FaceWest, FaceNorth, LeftShoulder, RightShoulder, LeftTrigger, RightTrigger, " +
-                "Back, Start, LeftStickPress, RightStickPress, DPadUp, DPadDown, DPadLeft, DPadRight, RightStickUp, " +
+                "Start, LeftStickPress (only while ModButton is Back), RightStickPress, DPadUp, DPadDown, DPadLeft, DPadRight, RightStickUp, " +
                 $"RightStickDown, RightStickLeft, RightStickRight. Default: {BindingText.FormatPad(row.Pad.Input)}.");
             store.Entries[(command, BindingDevice.Keyboard)] = config.Bind(KeySection, id, BindingText.Default,
                 $"Keyboard shortcut for {id}. Values: default, none, or modifiers and a Unity key name joined by +, " +
                 $"such as Ctrl+B, Ctrl+Shift+Keypad5 or R. The modifiers held must match exactly. Default: {BindingText.FormatKey(row.Key)}.");
         }
+        _modButton = config.Bind(PadSection, "ModButton", BindingText.Default,
+            "The button held to use the controller commands. default: Create on PlayStation pads and L3 (click of the left stick) " +
+            "on the others. Back: Create or View on every pad; on pads other than PlayStation that button also opens the game's " +
+            "controller menu wheel. LeftStickPress: L3 on every pad.");
+        _latch = config.Bind(PadSection, "LatchModButton", false,
+            "Tap the mod button to keep it on without holding it. It turns off after 5 seconds without a command, when you " +
+            "press it again, move the left stick, press a button with no command, or leave gameplay.");
+        MigrateModButton(config);
         Set = new BindingSet(store, CommandTable.Default, message => Plugin.Log.LogInfo(message));
+        Set.PadExcluded = input => PadCapture.IsExcluded(input, ModButton);
         Set.Load();
+        // A change from the mod menu or a config editor applies at once: bindings are resolved again.
+        _modButton.SettingChanged += (_, _) => Set.Load();
         Migrate(config, store);
     }
 
-    // Exploration/LeftStickOnOtherPads decides whether L3 can be bound; its entry is bound after this class starts, so
-    // ExplorationInput hands it over and the bindings are read again under it.
-    internal static void UseModifierOption(ConfigEntry<bool> leftStickOnOtherPads)
+    private static void MigrateModButton(ConfigFile config)
     {
-        if (Set is null) return;
-        Set.PadExcluded = input => PadCapture.IsExcluded(input, leftStickOnOtherPads.Value);
-        Set.Load();
-        // A change from the mod menu or a config editor applies at once: the exclusion moves and bindings are resolved again.
-        leftStickOnOtherPads.SettingChanged += (_, _) => Set.Load();
+        var old = config.Bind("Exploration", "LeftStickOnOtherPads", true, "Retired.");
+        string value = ModButtons.Migrate(old.Value, _modButton.Value);
+        if (value != _modButton.Value)
+        {
+            _modButton.Value = value;
+            Plugin.Log.LogInfo($"[Controls] carried LeftStickOnOtherPads = false into ModButton = {value}");
+        }
+        config.Remove(old.Definition);
+        config.Save();
     }
 
     // The options this system replaced move into the new entries once, then leave the file.

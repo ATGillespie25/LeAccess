@@ -38,7 +38,7 @@ internal sealed class BindingSet
     internal CommandTable Current { get; private set; }
 
     // Pad inputs that cannot be bound (PadCapture.IsExcluded under the current settings); read at each resolve.
-    internal Func<PadInput, bool> PadExcluded { get; set; } = input => PadCapture.IsExcluded(input, true);
+    internal Func<PadInput, bool> PadExcluded { get; set; } = input => PadCapture.IsExcluded(input, ModifierChoice.Automatic);
 
     // Changes whenever Current is replaced, so readers of derived data (parsed key codes) know to parse again.
     internal int Version { get; private set; }

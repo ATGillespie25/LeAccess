@@ -35,41 +35,132 @@ foreach (var (x, y) in frames)
 Check(fired.Count == 2 && fired[0] == FlickDirection.Up && fired[1] == FlickDirection.Left,
     "A held push yields one command and the next flick another");
 
-// Create stays the mod button on PlayStation pads; other pads use L3 unless the option is off.
-Check(ModifierChoice.For(true, true) == ModifierButton.Back, "DualSense/DualShock keep Create with the option on");
-Check(ModifierChoice.For(true, false) == ModifierButton.Back, "DualSense/DualShock keep Create with the option off");
-Check(ModifierChoice.For(false, true) == ModifierButton.LeftStick, "Other pads use L3");
-Check(ModifierChoice.For(false, false) == ModifierButton.Back, "Other pads fall back to Back/View with the option off");
+// The mod button per pad type and choice.
+Check(ModButtons.For(ModifierChoice.Automatic, true) == PadInput.Back, "automatic is Create on PlayStation pads");
+Check(ModButtons.For(ModifierChoice.Automatic, false) == PadInput.LeftStickPress, "automatic is L3 on other pads");
+foreach (bool playStation in new[] { true, false })
+{
+    Check(ModButtons.For(ModifierChoice.Back, playStation) == PadInput.Back, "Back is Create or View on every pad");
+    Check(ModButtons.For(ModifierChoice.LeftStickPress, playStation) == PadInput.LeftStickPress, "L3 on every pad");
+    Check(ModButtons.Frees(PadInput.LeftStickPress, playStation), "L3's game action is freed");
+}
+Check(ModButtons.Frees(PadInput.Back, true) && !ModButtons.Frees(PadInput.Back, false), "View on another pad is never freed");
 
-// Suppression ledger with fakes.
-var enabled = new Dictionary<string, bool> { ["a"] = true, ["b"] = true, ["c"] = true, ["d"] = false };
-var held = new HashSet<string>();
-var enableLog = new List<string>();
-void Enable(string id) { enabled[id] = true; enableLog.Add(id); }
-var ledger = new BindingSuppression<string>();
-foreach (var id in new[] { "a", "b", "c" }) { enabled[id] = false; ledger.Record(id); }
-Check(ledger.Count == 3, "Ledger remembers each disabled binding");
-held.Add("b");
-int restored = ledger.ReleaseWhenUp(held.Contains, Enable);
-Check(restored == 2 && ledger.Count == 1 && enabled["a"] && enabled["c"] && !enabled["b"], "Only released bindings are re-enabled");
-Check(!enabled["d"] && !enableLog.Contains("d"), "A binding the mod did not disable is never enabled");
-Check(ledger.ReleaseWhenUp(held.Contains, Enable) == 0 && !enabled["b"], "A still-held binding stays disabled");
-held.Clear();
-Check(ledger.ReleaseWhenUp(held.Contains, Enable) == 1 && enabled["b"] && ledger.Count == 0, "Binding restores once its button is up");
-Check(enableLog.Count(x => x == "b") == 1 && ledger.ReleaseWhenUp(held.Contains, Enable) == 0, "Nothing is restored twice");
+// The config text, and the option it replaced.
+Check(ModButtons.Values.Select(ModButtons.Parse).SequenceEqual(new[] { ModifierChoice.Automatic, ModifierChoice.Back, ModifierChoice.LeftStickPress }),
+    "the menu's values parse to the three choices");
+Check(ModButtons.Parse("back") == ModifierChoice.Back && ModButtons.Parse(" leftstickpress ") == ModifierChoice.LeftStickPress, "parsing ignores case");
+Check(ModButtons.Parse("junk") == ModifierChoice.Automatic && ModButtons.Parse(null) == ModifierChoice.Automatic, "junk is the default");
+Check(ModButtons.Migrate(true, "default") == "default", "true migrates to default");
+Check(ModButtons.Migrate(false, "default") == "Back", "false migrates to Back");
+// The retired entry is removed after the first run, so a second run reads it at its default, true.
+Check(ModButtons.Migrate(true, ModButtons.Migrate(false, "default")) == "Back", "a second run changes nothing");
+Check(ModButtons.Migrate(false, "LeftStickPress") == "LeftStickPress", "a choice already made is kept");
 
-foreach (var id in new[] { "a", "b" }) { enabled[id] = false; ledger.Record(id); }
-held.Add("a"); held.Add("b");
-Check(ledger.RestoreAll(Enable) == 2 && enabled["a"] && enabled["b"] && ledger.Count == 0, "RestoreAll ignores held hardware and empties the ledger");
-Check(ledger.RestoreAll(Enable) == 0, "RestoreAll on an empty ledger is a no-op");
+// The element ledger with fakes.
+{
+    var connected = new HashSet<int> { 1, 2 };
+    var down = new HashSet<PadElement>();
+    var request = new HoldRequest();
+    var ledger = new ElementLedger();
+    var a = new FakeElement(1, 10); var b = new FakeElement(1, 11); var off = new FakeElement(1, 12) { Enabled = false };
+    var other = new FakeElement(2, 10); var axis = new FakeElement(1, 3, axis: true);
+    var all = new List<IHeldElement> { a, b, off, other, axis };
+    bool StillDown(PadElement element) => request.WaitsForRelease(element) && down.Contains(element);
+    int Walk() => ledger.Reconcile(all, request.Wants, StillDown, connected.Contains);
+    int Tick() => ledger.Assert(request.Wants, StillDown);
 
-ledger.Record("a"); ledger.Record("b"); enabled["a"] = enabled["b"] = false;
-int calls = 0;
-ledger.RestoreAll(id => { calls++; if (id == "a") throw new InvalidOperationException("collected"); Enable(id); });
-Check(calls == 2 && enabled["b"] && ledger.Count == 0, "A failing restore cannot strand the others");
-ledger.Record("a"); ledger.Record("b"); enabled["a"] = enabled["b"] = false; held.Clear();
-ledger.ReleaseWhenUp(id => id == "a" ? throw new Exception("stale") : false, Enable);
-Check(ledger.Count == 0 && enabled["a"] && enabled["b"], "A button state read that throws is treated as released");
+    // One controller can be listed as two joysticks, so the layer holds back every pad.
+    request.AllButtons = true;
+    var otherTrigger = new FakeElement(2, 3, axis: true);
+    all.Add(otherTrigger);
+    request.Elements.Add(new PadElement(2, 3, true));
+    Walk();
+    Check(!a.Enabled && !b.Enabled && !other.Enabled && axis.Enabled, "every pad's buttons are held off; an axis nobody asked for is not");
+    Check(!otherTrigger.Enabled, "a second pad's trigger is held off too");
+    request.Elements.Clear();
+    Tick();
+    Check(otherTrigger.Enabled, "and comes back");
+    all.Remove(otherTrigger);
+    a.Enabled = true;
+    Tick();
+    Check(!a.Enabled, "a binding the game switched on again is switched off again");
+    down.Add(new PadElement(1, 11, false));
+    request.AllButtons = false;
+    Check(Walk() == 2 && a.Enabled && other.Enabled && !b.Enabled && !off.Enabled, "a held button is not restored until it is up; one the ledger did not switch off stays off");
+    Check(Tick() == 0 && !b.Enabled, "still down, still off");
+    down.Clear();
+    Check(Tick() == 1 && b.Enabled && ledger.Count == 0, "restored once up");
+
+    // View as the mod button: held back like any button in gameplay, back at once when gameplay ends.
+    request.AllButtons = true;
+    down.Add(new PadElement(1, 10, false));
+    down.Add(new PadElement(1, 11, false));
+    Walk();
+    request.AllButtons = false;
+    Check(Walk() == 1 && !a.Enabled && !b.Enabled, "in gameplay an unfreed mod button waits until it is up");
+    request.AtOnce.Add(new PadElement(1, 10, false));
+    Check(Tick() == 1 && a.Enabled && !b.Enabled, "when gameplay ends it comes back while still down; the other buttons wait");
+    Check(Tick() == 0 && a.Enabled, "and stays on");
+    request.AtOnce.Clear();
+    down.Clear();
+    Tick();
+    Check(b.Enabled && ledger.Count == 0, "the others come back once up");
+
+    // The game replaced the map object: the binding is found again by identity.
+    request.Elements.Add(new PadElement(1, 10, false));
+    Walk();
+    var replaced = new FakeElement(1, 10) { Enabled = false };
+    all[0] = replaced;
+    request.Elements.Clear();
+    Check(Walk() == 1 && replaced.Enabled, "release goes to the binding with the same identity");
+
+    // A map that is gone for a while keeps its binding waiting.
+    request.Elements.Add(new PadElement(1, 11, false));
+    Walk();
+    all.Remove(b);
+    request.Elements.Clear();
+    Walk();
+    Check(ledger.Count == 1 && !b.Enabled, "a binding whose map is absent waits");
+    all.Add(b);
+    Check(Walk() == 1 && b.Enabled && ledger.Count == 0, "and is restored when it returns");
+
+    // A pad that leaves gets its bindings back at once, held or not.
+    request.Elements.Add(new PadElement(2, 10, false));
+    Walk();
+    down.Add(new PadElement(2, 10, false));
+    connected.Remove(2);
+    all.Remove(other);
+    Check(Walk() == 1 && other.Enabled && ledger.Count == 0, "pad loss releases at once");
+    connected.Add(2);
+    down.Clear();
+    request.Elements.Clear();
+
+    // Releasing everything while a held binding's map is absent.
+    request.Elements.Add(new PadElement(1, 10, false));
+    request.Elements.Add(new PadElement(1, 11, false));
+    down.Add(new PadElement(1, 10, false));
+    Walk();
+    all.Remove(b);
+    Walk();
+    Check(ledger.ReleaseAll(all, connected.Contains) == 2 && replaced.Enabled && b.Enabled,
+        "a release reaches a held button, and an absent map's binding through the object last seen");
+    down.Clear();
+    request.Elements.Clear();
+    Walk();
+    Check(ledger.Count == 1, "the absent binding stays tracked");
+    var copy = new FakeElement(1, 11) { Enabled = false };
+    all.Add(copy);
+    Check(Walk() == 1 && copy.Enabled && ledger.Count == 0, "and is switched on when its map returns as a copy that is off");
+
+    // The same, with the pad gone before the map returned.
+    request.Elements.Add(new PadElement(1, 11, false));
+    Walk();
+    all.Remove(copy);
+    Walk();
+    connected.Remove(1);
+    Check(Walk() == 1 && copy.Enabled && ledger.Count == 0, "pad loss also reaches a binding whose map was absent");
+}
 
 // The command table.
 var table = CommandTable.Default;
@@ -214,9 +305,9 @@ KeyChord KeyOf(BindingSet set, ModCommand c) => set.Current.For(c).Key;
     Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "Nonsense").Outcome == BindingOutcome.Refused, "a junk chord is refused");
     Check(set.Assign(ModCommand.None, BindingDevice.Pad, "FaceEast").Outcome == BindingOutcome.Refused, "no command, no binding");
     Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "Back").Outcome == BindingOutcome.Refused, "Back is never bindable");
-    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "LeftStickPress").Outcome == BindingOutcome.Refused, "L3 is not bindable while it is another pad's mod button");
-    set.PadExcluded = input => PadCapture.IsExcluded(input, false);
-    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "LeftStickPress").Outcome == BindingOutcome.Changed, "L3 is bindable once that option is off");
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "LeftStickPress").Outcome == BindingOutcome.Refused, "L3 is not bindable while it is a pad's mod button");
+    set.PadExcluded = input => PadCapture.IsExcluded(input, ModifierChoice.Back);
+    Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "LeftStickPress").Outcome == BindingOutcome.Changed, "L3 is bindable when Back is the mod button everywhere");
     Check(set.Assign(ModCommand.Lock, BindingDevice.Pad, "Back").Outcome == BindingOutcome.Refused, "Back stays excluded");
 }
 {
@@ -280,24 +371,28 @@ KeyChord KeyOf(BindingSet set, ModCommand c) => set.Current.For(c).Key;
 }
 
 // PadCapture.
-foreach (bool leftStick in new[] { true, false })
+var choices = new[] { ModifierChoice.Automatic, ModifierChoice.Back, ModifierChoice.LeftStickPress };
+foreach (var choice in choices)
 {
-    Check(PadCapture.Decide(Frame(), leftStick) == (CaptureStep.Wait, PadInput.None), "nothing pressed waits");
-    Check(PadCapture.Decide(Frame(PadInput.Back), leftStick).Step == CaptureStep.Cancel, "Back (Create) always cancels");
-    Check(PadCapture.Decide(Frame(PadInput.Back, PadInput.FaceSouth), leftStick).Step == CaptureStep.Cancel, "a mod button beats a bindable press");
+    Check(PadCapture.Decide(Frame(), choice) == (CaptureStep.Wait, PadInput.None), "nothing pressed waits");
+    Check(PadCapture.Decide(Frame(PadInput.Back), choice).Step == CaptureStep.Cancel, "Back (Create) always cancels");
+    Check(PadCapture.Decide(Frame(PadInput.Back, PadInput.FaceSouth), choice).Step == CaptureStep.Cancel, "a mod button beats a bindable press");
+    Check(PadCapture.IsExcluded(PadInput.Back, choice), "Back is never bindable");
     foreach (var input in new[] { PadInput.FaceSouth, PadInput.FaceEast, PadInput.FaceWest, PadInput.FaceNorth, PadInput.LeftShoulder, PadInput.RightShoulder,
         PadInput.LeftTrigger, PadInput.RightTrigger, PadInput.DPadUp, PadInput.DPadDown, PadInput.DPadLeft, PadInput.DPadRight, PadInput.RightStickUp,
         PadInput.RightStickDown, PadInput.RightStickLeft, PadInput.RightStickRight, PadInput.RightStickPress, PadInput.Start })
-        Check(PadCapture.Decide(Frame(input), leftStick) == (CaptureStep.Bind, input), $"{input} binds");
+        Check(PadCapture.Decide(Frame(input), choice) == (CaptureStep.Bind, input), $"{input} binds");
 }
-Check(PadCapture.Decide(Frame(PadInput.LeftStickPress), true).Step == CaptureStep.Cancel, "L3 cancels while it is the other pads' mod button");
-Check(PadCapture.Decide(Frame(PadInput.LeftStickPress), false) == (CaptureStep.Bind, PadInput.LeftStickPress), "L3 binds once that option is off");
-Check(PadCapture.IsExcluded(PadInput.Back, false) && PadCapture.IsExcluded(PadInput.Back, true) && PadCapture.IsExcluded(PadInput.LeftStickPress, true) && !PadCapture.IsExcluded(PadInput.LeftStickPress, false), "excluded inputs by setting");
+Check(PadCapture.Decide(Frame(PadInput.LeftStickPress), ModifierChoice.Automatic).Step == CaptureStep.Cancel &&
+    PadCapture.Decide(Frame(PadInput.LeftStickPress), ModifierChoice.LeftStickPress).Step == CaptureStep.Cancel, "L3 cancels while it is a mod button");
+Check(PadCapture.Decide(Frame(PadInput.LeftStickPress), ModifierChoice.Back) == (CaptureStep.Bind, PadInput.LeftStickPress), "L3 binds when Back is the mod button everywhere");
+Check(PadCapture.IsExcluded(PadInput.LeftStickPress, ModifierChoice.Automatic) && PadCapture.IsExcluded(PadInput.LeftStickPress, ModifierChoice.LeftStickPress)
+    && !PadCapture.IsExcluded(PadInput.LeftStickPress, ModifierChoice.Back), "L3 exclusion per choice");
 var order = new[] { PadInput.FaceSouth, PadInput.FaceEast, PadInput.FaceWest, PadInput.FaceNorth, PadInput.LeftShoulder, PadInput.RightShoulder, PadInput.LeftTrigger, PadInput.RightTrigger,
     PadInput.DPadUp, PadInput.DPadDown, PadInput.DPadLeft, PadInput.DPadRight, PadInput.RightStickUp, PadInput.RightStickDown, PadInput.RightStickLeft, PadInput.RightStickRight,
     PadInput.RightStickPress, PadInput.LeftStickPress, PadInput.Start };
 for (int i = 0; i < order.Length; i++)
-    Check(PadCapture.Decide(Frame(order.Skip(i).ToArray()), false) == (CaptureStep.Bind, order[i]), $"{order[i]} wins over everything after it");
+    Check(PadCapture.Decide(Frame(order.Skip(i).ToArray()), ModifierChoice.Back) == (CaptureStep.Bind, order[i]), $"{order[i]} wins over everything after it");
 
 // R2: the trace lock.
 const GuidanceMode B = GuidanceMode.Beacon, T = GuidanceMode.Trace;
@@ -313,35 +408,181 @@ Check(TraceGuide.Repeat(true, T, false) == RepeatChoice.Stretch, "Circle in trac
 Check(TraceGuide.Repeat(true, B, true) == RepeatChoice.Stretch, "Circle in beacon mode with TraceBeaconGuidance repeats the stretch");
 Check(TraceGuide.Repeat(true, B, false) == RepeatChoice.Entry, "Circle in beacon mode without tracing repeats the entry");
 
-// The menu chord's modifier: own mod button first, loose L3 only while nothing is bound to L3.
+// A stored L3 binding follows the mod button choice without being erased.
 {
-    var defaults = CommandTable.Default;
-    Check(MenuChordRule.Modifier(PadInput.Back, true, false, defaults) == PadInput.Back, "own mod button is the modifier");
-    Check(MenuChordRule.Modifier(PadInput.Back, false, true, defaults) == PadInput.LeftStickPress, "loose L3 is the modifier with default bindings (DualSense L3+L1)");
-    Check(MenuChordRule.Modifier(PadInput.Back, false, false, defaults) == PadInput.None, "no modifier when nothing is down");
     var onL3 = new MemoryStore();
     onL3.Values[(ModCommand.ModMenu, BindingDevice.Pad)] = "LeftStickPress";
+    var choice = ModifierChoice.Back;
     var bound = new BindingSet(onL3, CommandTable.Default, _ => { });
-    bound.PadExcluded = input => PadCapture.IsExcluded(input, false);
+    bound.PadExcluded = input => PadCapture.IsExcluded(input, choice);
     bound.Load();
-    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.LeftStickPress, "L3 binds when the option is off");
-    Check(MenuChordRule.Modifier(PadInput.Back, false, true, bound.Current) == PadInput.None, "a lone L3 is not a modifier while L3 is bound");
-    var frame = new PadFrame();
-    var modifier = MenuChordRule.Modifier(PadInput.Back, false, true, bound.Current);
-    Check(modifier == PadInput.None && bound.Current.ResolvePad(frame, false).Command == ModCommand.None, "a lone L3 click does not open the menu");
-    Check(MenuChordRule.Modifier(PadInput.Back, true, true, bound.Current) == PadInput.Back, "Create held with L3 bound: Create stays the modifier");
-    // Turning the option on after the fact: re-loading drops the L3 binding from the live table.
-    bound.PadExcluded = input => PadCapture.IsExcluded(input, true);
+    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.LeftStickPress, "L3 binds when the choice is Back");
+    choice = ModifierChoice.Automatic;
     bound.Load();
-    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.None, "turning the option on unbinds L3 at once");
-    Check(MenuChordRule.Modifier(PadInput.LeftStickPress, true, true, bound.Current) == PadInput.LeftStickPress, "own L3 modifier with the option on");
-    // Turning it back off restores the stored binding.
-    bound.PadExcluded = input => PadCapture.IsExcluded(input, false);
+    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.None && onL3.Values[(ModCommand.ModMenu, BindingDevice.Pad)] == "LeftStickPress",
+        "another choice unbinds it and keeps the stored text");
+    choice = ModifierChoice.Back;
     bound.Load();
-    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.LeftStickPress, "turning the option off restores the stored L3 binding");
+    Check(bound.Current.For(ModCommand.ModMenu).Pad.Input == PadInput.LeftStickPress, "and it returns");
+}
+
+// What counts as a bound or unbound press for the latch.
+{
+    var table2 = CommandTable.Default;
+    Check(ModifierLayer.Classify(Frame(PadInput.FaceSouth), table2) == (true, false), "a bound button");
+    Check(ModifierLayer.Classify(Frame(PadInput.Start), table2) == (false, true), "an unbound button");
+    Check(ModifierLayer.Classify(Frame(PadInput.LeftTrigger), table2) == (false, true), "an unbound trigger");
+    Check(ModifierLayer.Classify(Frame(PadInput.RightStickUp), table2) == (true, false), "a bound flick");
+    var bare = new CommandTable(Array.Empty<CommandBinding>());
+    Check(ModifierLayer.Classify(Frame(PadInput.RightStickUp), bare) == (false, false), "an unbound flick is not a button");
+    var unguarded = new PadFrame(); unguarded.PressUnguarded(PadInput.RightTrigger);
+    Check(ModifierLayer.Classify(unguarded, table2) == (false, true), "a trigger that cannot be held back counts as unbound");
+}
+
+// The layer: held, latched by a tap, dropped on every doubt.
+{
+    var layer = new ModifierLayer();
+    LayerPad Up(int id = 1) => new(id, false, false, false, false, 0);
+    LayerPad Down(int id = 1) => new(id, true, false, false, false, 0);
+    LayerState At(double now, params LayerPad[] pads) => layer.Step(new LayerFrame(now, true, true, false, true, false, false, pads));
+    void Fresh() { layer = new ModifierLayer(); At(0, Up()); }
+    LayerState Tap(double at = 1, double length = 0.1) { At(at, Down()); return At(at + length, Up()); }
+
+    Fresh();
+    var state = At(1, Down());
+    Check(state.Active && state.Entered && state.Owner == 1 && !state.Latched, "the layer is on from the press");
+    state = At(1.1, Up());
+    Check(state.Active && state.Latched && !state.Left, "a tap latches");
+    Fresh();
+    state = Tap(length: 0.31);
+    Check(!state.Active && state.Left && state.LeaveCue, "0.31 seconds is a hold, not a tap");
+    Fresh();
+    Check(Tap(length: 0.29).Latched, "just under 0.3 seconds latches");
+    Fresh();
+    At(1, Down()); At(1.05, Down() with { BoundPressed = true, OtherDown = true });
+    Check(!At(1.1, Up()).Active, "a tap with a chord does not latch");
+    Fresh();
+    At(1, Down() with { OtherDown = true });
+    Check(!At(1.1, Up()).Active, "a tap while another button is down does not latch");
+    Fresh();
+    At(1, Down()); At(1.05, Down() with { Stick = 0.3f });
+    Check(!At(1.1, Up()).Active, "a tap while moving does not latch");
+    Fresh();
+    At(1, Down() with { Stick = 0.8f });
+    Check(!At(1.1, Up()).Active, "nor one that began while moving");
+    Fresh();
+    LayerState Off(double now, params LayerPad[] pads) => layer.Step(new LayerFrame(now, true, true, false, false, false, false, pads));
+    Off(1, Down());
+    state = Off(1.1, Up());
+    Check(!state.Active && state.Left && !state.LeaveCue, "with the latch off a tap never latches, and leaving makes no sound");
+
+    // From latched.
+    Fresh(); Tap();
+    state = At(2, Down());
+    Check(state.Active && !state.Entered && !state.Latched, "pressing again keeps the layer on while held");
+    state = At(2.1, Up());
+    Check(!state.Active && state.Left && state.LeaveCue, "the second tap drops the latch");
+    Fresh(); Tap();
+    At(2, Down());
+    Check(At(8, Down() with { BoundPressed = true, Stick = 1 }).Active, "while held again it behaves as held");
+    Check(!At(8.1, Up()).Active, "hold and chord from latched drops on release");
+
+    Fresh(); Tap();
+    Check(At(5.9, Up() with { BoundPressed = true }).Latched, "a bound command keeps the latch");
+    Check(At(10.8, Up()).Latched, "and extends it");
+    Check(!At(10.9, Up()).Active, "5 seconds after the last command it drops");
+    Fresh(); Tap();
+    Check(At(6.05, Up()).Latched, "still latched before 5 seconds");
+    Check(!At(6.1, Up()).Active, "5 seconds after entry it drops");
+    Fresh(); Tap();
+    state = At(2, Up() with { UnboundPressed = true, OtherDown = true });
+    Check(!state.Active && state.LeaveCue, "an unbound button drops it");
+    Fresh(); Tap();
+    Check(At(2, Up() with { Stick = 0.29f, OtherDown = true }).Latched && !At(2.1, Up() with { Stick = 0.3f }).Active, "the left stick drops it at 0.3");
+
+    // A command on a trigger that cannot be held back: the latch drops and the command is still named, once.
+    {
+        var trigger = new PadFrame(); trigger.PressUnguarded(PadInput.RightTrigger);
+        var pulled = new Dictionary<int, PadFrame> { [1] = trigger };
+        var quiet = new Dictionary<int, PadFrame> { [1] = new PadFrame() };
+        var (isBound, isUnbound) = ModifierLayer.Classify(trigger, CommandTable.Default);
+        Fresh(); Tap();
+        state = At(2, Up() with { BoundPressed = isBound, UnboundPressed = isUnbound, OtherDown = true });
+        Check(!state.Active && state.LeaveCue, "a command on a trigger that cannot be held back drops the latch");
+        Check(ModifierLayer.Resolve(CommandTable.Default, state, pulled) == new PadResolution(ModCommand.None, ModCommand.TraceLock),
+            "and is named as unavailable, not run");
+        Check(ModifierLayer.Resolve(CommandTable.Default, At(2.01, Up()), quiet) == default &&
+            ModifierLayer.Resolve(CommandTable.Default, At(2.02, Up()), pulled) == default, "only in the frame it dropped");
+        Fresh(); Tap();
+        state = At(2, Up() with { UnboundPressed = true });
+        var guarded = new Dictionary<int, PadFrame> { [1] = Frame(PadInput.FaceSouth) };
+        Check(ModifierLayer.Resolve(CommandTable.Default, state, guarded) == default, "a press that ends the latch runs no command");
+        Fresh();
+        Check(ModifierLayer.Resolve(CommandTable.Default, At(1, Down()), guarded).Command == ModCommand.Lock, "a held layer resolves commands");
+        Fresh();
+        Check(ModifierLayer.Resolve(CommandTable.Default, At(1, Up()), pulled) == default, "no layer, no command");
+    }
+
+    // Each forced drop, then the mod button must come up before it counts again.
+    var normal = new LayerFrame(2, true, true, false, true, false, false, new[] { Up() });
+    var forced = new (string Name, LayerFrame Frame)[]
+    {
+        ("gameplay ending", normal with { Gameplay = false }),
+        ("the mod menu opening", normal with { MenuOpen = true }),
+        ("a pad change", normal with { PadsChanged = true }),
+        ("a map, binding or setting change", normal with { Changed = true }),
+        ("the latch switched off", normal with { LatchOn = false }),
+        ("the modifier menu switched off", normal with { Enabled = false }),
+        ("the owner pad gone", normal with { Pads = Array.Empty<LayerPad>() }),
+    };
+    foreach (var (name, frame) in forced)
+    {
+        Fresh(); Tap();
+        var dropped = layer.Step(frame);
+        Check(!dropped.Active && dropped.Left && dropped.LeaveCue, $"{name} drops the latch");
+        Fresh(); Tap();
+        var held = frame.Pads.Count == 0 ? frame : frame with { Pads = new[] { Down() } };
+        Check(!layer.Step(held).Active, $"{name} drops it with the mod button down");
+        if (frame.Pads.Count != 0) Check(!At(2.1, Down()).Active, $"after {name} a button still down does not count");
+        At(2.2, Up());
+        Check(At(2.3, Down()).Entered, $"after {name} a fresh press counts");
+    }
+    Fresh(); Tap(); layer.Reset();
+    Check(!At(2, Up()).Active, "an error drops it");
+    Fresh(); At(1, Down()); layer.Reset();
+    Check(!At(1.1, Down()).Active, "after an error the button must come up first");
+
+    Fresh();
+    At(1, Down());
+    state = layer.Step(new LayerFrame(1.1, true, true, true, true, false, false, new[] { Down() }));
+    Check(state.Active, "a held layer stays on over the mod menu");
+    Check(!layer.Step(new LayerFrame(1.2, true, true, true, true, false, false, new[] { Up() })).Active, "but does not latch there");
+    Fresh();
+    At(1, Down());
+    Check(At(1.1, Down()).Active && layer.Step(new LayerFrame(1.2, true, false, false, true, false, false, new[] { Down() })).Left,
+        "leaving gameplay ends a held layer");
+    Check(!At(1.3, Down()).Active, "and it stays off while the button stays down");
+
+    // A second pad is ignored.
+    Fresh();
+    At(1, Down(1), Up(2));
+    Check(At(1.05, Down(1), Down(2)).Owner == 1, "the pad that went down first owns the layer");
+    At(1.1, Up(1), Down(2));
+    state = At(1.5, Up(1), Down(2) with { UnboundPressed = true, BoundPressed = true, Stick = 1 });
+    Check(state.Latched && state.Owner == 1, "another pad's buttons and stick do not touch the latch");
+    At(1.6, Up(1), Up(2));
+    Check(At(1.7, Up(1), Down(2)).Latched, "another pad's mod button does not end it");
+    Check(At(6.2, Up(1), Down(2) with { BoundPressed = true }).Active == false, "nor extend it");
 }
 
 Console.WriteLine($"Exploration input tests passed: {checks} checks.");
+
+sealed class FakeElement : IHeldElement
+{
+    internal FakeElement(int joystick, int element, bool axis = false) => Id = new ElementIdentity(joystick, 0, 0, element, axis, element, 0);
+    public ElementIdentity Id { get; }
+    public bool Enabled { get; set; } = true;
+}
 
 sealed class MemoryStore : IBindingStore
 {

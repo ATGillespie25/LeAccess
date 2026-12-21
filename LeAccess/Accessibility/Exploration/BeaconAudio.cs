@@ -8,7 +8,10 @@ internal static class BeaconAudio
 {
     // Device startup retries are spaced out as in the reactive radar.
     private const double RetrySeconds = 5;
-    private static RadarAudioOutput _output;
+    // The clicks are heard even with the beacon's volume at 0.
+    private const int MinimumClickVolume = 50;
+    private static RadarAudioOutput _output, _clicks;
+    private static double _nextClickRetry;
     private static BeaconSound? _pending;
     private static float _pan, _ahead;
     private static double _nextRetry;
@@ -53,11 +56,19 @@ internal static class BeaconAudio
         if (sound == BeaconSound.Ping) Pings++;
     }
 
-    // UI feedback, so it skips rather than waits when the output is busy.
-    internal static void Click(double now, int volume, int bufferMilliseconds)
+    // UI feedback on its own output, so a ping does not swallow it; a newer click replaces the last.
+    internal static void Click(double now, int volume, int bufferMilliseconds, bool leaving)
     {
-        if (volume <= 0 || !EnsureOutput(now, bufferMilliseconds) || _output.IsPlaying) return;
-        _output.Play(BeaconCueSynthesizer.Click(volume / 100f));
+        if (_clicks?.IsRunning != true)
+        {
+            if (now < _nextClickRetry) return;
+            _nextClickRetry = now + RetrySeconds;
+            _clicks?.Dispose();
+            _clicks = null;
+            _clicks = new RadarAudioOutput("Mod button", bufferMilliseconds);
+        }
+        _clicks.Silence();
+        _clicks.Play(BeaconCueSynthesizer.Click(Math.Max(volume, MinimumClickVolume) / 100f, leaving));
     }
 
     internal static void Silence()
@@ -105,7 +116,9 @@ internal static class BeaconAudio
         Silence();
         _output?.Dispose();
         _output = null;
-        _nextRetry = 0;
+        _clicks?.Dispose();
+        _clicks = null;
+        _nextRetry = _nextClickRetry = 0;
         _lastFailure = null;
         Pings = 0;
     }

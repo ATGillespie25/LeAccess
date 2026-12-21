@@ -64,6 +64,9 @@ internal static class ExplorationAccessibility
         }
         catch (Exception ex) { ReportFailure(ex.Message); }
         ExplorationInput.Update(gameplay);
+        // The mod button's clicks are heard whether or not exploration is on.
+        if (ExplorationInput.LayerEntered) ExplorationBeacon.PlayMenuClick(leaving: false);
+        if (ExplorationInput.LayerLeftCue) ExplorationBeacon.PlayMenuClick(leaving: true);
         // A trigger on a pad whose trigger cannot be held back: its ability would fire, so the command does nothing.
         if (gameplay && ExplorationInput.Unguarded != ModCommand.None)
             Speak(ModText.Format("controls.unavailable", ModText.Get($"controls.command.{ModCommands.Id(ExplorationInput.Unguarded)}")),
@@ -78,7 +81,6 @@ internal static class ExplorationAccessibility
         {
             double now = Time.unscaledTimeAsDouble;
             var command = ExplorationInput.Command;
-            if (ExplorationInput.MenuOpenedThisFrame) ExplorationBeacon.PlayMenuClick();
             bool scannerCommand = command is ModCommand.CategoryPrevious or ModCommand.CategoryNext or
                 ModCommand.EntryPrevious or ModCommand.EntryNext or ModCommand.Lock or
                 ModCommand.RepeatEntry or ModCommand.TraceLock;

@@ -50,11 +50,12 @@ internal static class BeaconCueSynthesizer
         return (double)frames / SampleRate;
     }
 
-    internal static float[] Click(float gain)
+    // The click that ends the mod button's layer is the same tick an octave lower.
+    internal static float[] Click(float gain, bool leaving = false)
     {
         int frames = (int)(ClickSeconds * SampleRate);
         var samples = new float[frames * Channels];
-        Tone(samples, 0, frames, PingHz * Octave, ClickAttack, ClickRelease, ClickDecay, Level / 2 * Gain(gain), 0);
+        Tone(samples, 0, frames, leaving ? PingHz : PingHz * Octave, ClickAttack, ClickRelease, ClickDecay, Level / 2 * Gain(gain), 0);
         return samples;
     }
 

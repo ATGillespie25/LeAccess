@@ -135,6 +135,15 @@ foreach (var section in ModMenuCatalog.Sections)
             $"texts for {spec.Id}");
     }
 }
+foreach (var spec in ModMenuCatalog.ControllerPage)
+{
+    listed.Add($"Controller bindings/{spec.Key}");
+    Check(ids.Add(spec.Id), $"unique id {spec.Id}");
+    Check(english.ContainsKey($"menu.option.{spec.Id}") && english.ContainsKey($"menu.option.{spec.Id}.details"), $"texts for {spec.Id}");
+}
+foreach (string name in new[] { "automatic", "back", "left_stick" })
+    Check(english.ContainsKey($"menu.mod_button.{name}"), $"mod button choice {name}");
+Check(!english.ContainsKey("menu.option.exploration_left_stick"), "the retired L3 option text is gone");
 var grouped = new HashSet<string>();
 foreach (var group in ModMenuCatalog.Groups)
 {
@@ -177,14 +186,14 @@ var store = new MemoryBindings();
 var bindings = new BindingSet(store, CommandTable.Default, _ => { });
 bindings.Load();
 var family = PadFamily.PlayStation;
-var controls = ControlsPages.Build(bindings, () => family);
+var controls = ControlsPages.Build(bindings, () => family, new MenuItem[] { new Plain("mod button"), new Plain("latch") });
 Equal(ModText.Get("menu.group.controls"), controls.Label, "the group is titled Controls");
 Equal(2, controls.Page.Items.Count, "a controller page and a keyboard page");
 Equal(ModText.Get("controls.page.pad"), controls.Page.Items[0].Label, "controller page title");
 Equal(ModText.Get("controls.page.keyboard"), controls.Page.Items[1].Label, "keyboard page title");
 foreach (var pageItem in controls.Page.Items)
 {
-    var items = pageItem.Page.Items.Cast<BindingItem>().ToList();
+    var items = pageItem.Page.Items.OfType<BindingItem>().ToList();
     Check(items.Select(item => item.Command).SequenceEqual(ModCommands.Bindable), $"{pageItem.Label} lists every bindable command in page order");
 }
 foreach (var command in ModCommands.Bindable)
@@ -199,8 +208,10 @@ foreach (string key in new[] { "menu.group.controls", "controls.page.pad", "cont
     Check(english.ContainsKey(key), $"controls text {key}");
 Check(english.Keys.All(key => !key.StartsWith("menu.option.mod_menu_") && !key.StartsWith("menu.option.vitals_report_key") && !key.StartsWith("menu.option.vitals_controller_view")),
     "the retired option texts are gone");
+Equal("mod button,latch", string.Join(",", controls.Page.Items[0].Page.Items.Take(2).Select(item => item.Label)), "the controller page starts with the mod button options");
+Check(controls.Page.Items[1].Page.Items.All(item => item is BindingItem), "the keyboard page has bindings only");
 BindingItem Item(ModCommand command, BindingDevice device) =>
-    (BindingItem)controls.Page.Items[device == BindingDevice.Pad ? 0 : 1].Page.Items.Cast<MenuItem>().Single(item => ((BindingItem)item).Command == command);
+    controls.Page.Items[device == BindingDevice.Pad ? 0 : 1].Page.Items.OfType<BindingItem>().Single(item => item.Command == command);
 var lockPad = Item(ModCommand.Lock, BindingDevice.Pad);
 var lockKey = Item(ModCommand.Lock, BindingDevice.Keyboard);
 Equal(ModText.Get("controls.command.lock"), lockPad.Label, "label is the command's");
@@ -244,7 +255,7 @@ Equal(ModText.Get("controls.refused_last"), lockKey.Bind("Ctrl+F1").Speech, "or 
 Equal("Ctrl + F1", menuKey.Value, "it keeps its chord");
 Equal(ModText.Format("menu.capture_cancelled", lockKey.Value), lockKey.Cancelled().Speech, "a cancelled capture says so and reads the binding");
 var nav = new MenuNavigator(controls.Page.Items[0].Page);
-nav.Handle(MenuCommand.Next);
+for (int i = 0; i < 3; i++) nav.Handle(MenuCommand.Next);
 var viaNavigator = nav.Handle(MenuCommand.Reset);
 Equal(Item(ModCommand.CategoryPrevious, BindingDevice.Pad).Value, viaNavigator.Speech, "Triangle through the navigator restores the entry's default");
 var capture = nav.Handle(MenuCommand.Activate);
@@ -254,6 +265,18 @@ var plain = new MenuNavigator(new MenuPage("P", new MenuItem[] { new Plain("a") 
 plain.Handle(MenuCommand.Preview);
 Equal(1, Plain.Pressed, "Alternate on an ordinary entry still previews");
 Equal(null, plain.Handle(MenuCommand.Reset).Speech, "Restore on an entry with no default says nothing");
+
+// The mod button choice is an ordinary left/right choice.
+{
+    var setting = new FakeSetting(typeof(string), "default", "default");
+    var choiceItem = new SettingItem(setting, ModMenuCatalog.ControllerPage[0], "Mod button", null, value => "name:" + value);
+    Equal("name:default", choiceItem.Value, "the choice reads by name");
+    choiceItem.Adjust(1);
+    Equal("Back", (string)setting.Value, "right moves to Back");
+    choiceItem.Adjust(1);
+    choiceItem.Adjust(1);
+    Equal("LeftStickPress", (string)setting.Value, "no wrap after L3");
+}
 
 // After a capture the menu ignores commands until inputs are up, and never for longer than the cap.
 {

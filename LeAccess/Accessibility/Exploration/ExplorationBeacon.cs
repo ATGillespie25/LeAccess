@@ -224,11 +224,11 @@ internal static class ExplorationBeacon
         }
     }
 
-    // A short quiet tick when the Create menu opens; skipped while the output is busy.
-    internal static void PlayMenuClick()
+    // A short quiet tick when the mod button's layer starts, and an octave lower when it ends.
+    internal static void PlayMenuClick(bool leaving)
     {
         if (_volume == null) return;
-        try { BeaconAudio.Click(Time.unscaledTimeAsDouble, _volume.Value, _audioBuffer.Value); }
+        try { BeaconAudio.Click(Time.unscaledTimeAsDouble, _volume.Value, _audioBuffer.Value, leaving); }
         catch (Exception ex) { ReportFailure(ex); }
     }
 

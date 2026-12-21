@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace LeAccess.Accessibility.Exploration;
 
@@ -46,58 +45,4 @@ internal static class TraceGuide
     // Circle: while trace speech is active for the current guidance it speaks the current stretch, else the entry.
     internal static RepeatChoice Repeat(bool locked, GuidanceMode mode, bool traceBeaconGuidance) =>
         locked && (mode == GuidanceMode.Trace || traceBeaconGuidance) ? RepeatChoice.Stretch : RepeatChoice.Entry;
-}
-
-// PlayStation pads open the game's controller menu with the touchpad, leaving Create free; on other
-// pads Back/View opens that menu, so L3 (the visual-only overlay map) becomes the mod button.
-internal enum ModifierButton { Back, LeftStick }
-
-internal static class ModifierChoice
-{
-    internal static ModifierButton For(bool playStationPad, bool leftStickOnOtherPads) =>
-        !playStationPad && leftStickOnOtherPads ? ModifierButton.LeftStick : ModifierButton.Back;
-}
-
-// Remembers exactly which bindings the mod disabled so only those are ever re-enabled.
-internal sealed class BindingSuppression<T>
-{
-    private readonly List<T> _disabled = new();
-
-    internal int Count => _disabled.Count;
-
-    internal void Record(T item) => _disabled.Add(item);
-
-    // Re-enables (via enable) every item whose own hardware is no longer held. Items still held
-    // stay in the ledger for a later frame. Returns the number restored.
-    internal int ReleaseWhenUp(Func<T, bool> isHeld, Action<T> enable)
-    {
-        int restored = 0;
-        for (int i = _disabled.Count - 1; i >= 0; i--)
-        {
-            var item = _disabled[i];
-            bool held;
-            try { held = isHeld(item); }
-            catch { held = false; }
-            if (held) continue;
-            _disabled.RemoveAt(i);
-            Restore(item, enable);
-            restored++;
-        }
-        return restored;
-    }
-
-    // Re-enables everything regardless of hardware state; the ledger is always emptied.
-    internal int RestoreAll(Action<T> enable)
-    {
-        var items = _disabled.ToArray();
-        _disabled.Clear();
-        foreach (var item in items) Restore(item, enable);
-        return items.Length;
-    }
-
-    private static void Restore(T item, Action<T> enable)
-    {
-        try { enable(item); }
-        catch { /* a collected map object has nothing left to restore */ }
-    }
 }

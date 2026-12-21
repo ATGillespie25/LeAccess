@@ -176,6 +176,8 @@ public class MenuAccessibility : MonoBehaviour
     // Closing the game skips Plugin.Unload; keep the last 30 s of exploration.
     void OnApplicationQuit()
     {
+        // A binding left off could be saved with the controller maps.
+        Controls.ModifierHold.ReleaseAll("quit");
         try { ExplorationPersistence.Flush(); }
         catch (System.Exception ex) { Plugin.Log.LogWarning($"Exploration save on quit failed: {ex.Message}"); }
     }

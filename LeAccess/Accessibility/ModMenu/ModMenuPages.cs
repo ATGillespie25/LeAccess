@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Configuration;
+using LeAccess.Accessibility.Controls;
 using LeAccess.I18n;
 
 namespace LeAccess.Accessibility.ModMenu;
@@ -84,8 +85,17 @@ internal static class ModMenuPages
         string label = ModText.Get($"menu.option.{spec.Id}");
         string details = ModText.Get($"menu.option.{spec.Id}.details");
         return new SettingItem(new ConfigSetting(entry), spec, label, details,
-            spec.Choices == ModMenuCatalog.Languages ? LanguageName : null);
+            spec.Choices == ModMenuCatalog.Languages ? LanguageName
+            : spec.Choices == ModButtons.Values ? ModButtonName : null);
     }
+
+    private static string ModButtonName(string value) =>
+        ModText.Get("menu.mod_button." + ModButtons.Parse(value) switch
+        {
+            ModifierChoice.Back => "back",
+            ModifierChoice.LeftStickPress => "left_stick",
+            _ => "automatic"
+        });
 
     private static string LanguageName(string code) =>
         code == "auto" ? ModText.Get("menu.language.auto") : ModText.GetOrDefault($"menu.language.{code}", code);

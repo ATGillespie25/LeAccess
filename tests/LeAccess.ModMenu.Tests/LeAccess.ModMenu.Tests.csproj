@@ -11,6 +11,9 @@
     <Compile Include="../../LeAccess/Accessibility/Controls/BindingText.cs" Link="BindingText.cs" />
     <Compile Include="../../LeAccess/Accessibility/Controls/BindingSet.cs" Link="BindingSet.cs" />
     <Compile Include="../../LeAccess/Accessibility/Controls/PadCapture.cs" Link="PadCapture.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/ModifierChoice.cs" Link="ModifierChoice.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/ModifierLayer.cs" Link="ModifierLayer.cs" />
+    <Compile Include="../../LeAccess/Accessibility/Controls/ElementLedger.cs" Link="ElementLedger.cs" />
     <Compile Include="../../LeAccess/Accessibility/Controls/ChordNames.cs" Link="ChordNames.cs" />
     <Compile Include="../../LeAccess/Accessibility/ModMenu/MenuReleaseGate.cs" Link="MenuReleaseGate.cs" />
   </ItemGroup>

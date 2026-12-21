@@ -32,7 +32,8 @@ internal static class ModMenuCatalog
     /// <summary>Options the mod still binds only to carry an old value into the binding entries, then removes.</summary>
     internal static readonly HashSet<string> Retired = new()
     {
-        "Vitals/ReportKey", "Vitals/ReportWithControllerView", "Mod menu/ControllerShortcut", "Mod menu/OpenKey"
+        "Vitals/ReportKey", "Vitals/ReportWithControllerView", "Mod menu/ControllerShortcut", "Mod menu/OpenKey",
+        "Exploration/LeftStickOnOtherPads"
     };
 
     /// <summary>Sections reached through the sound pages instead of a page of their own.</summary>
@@ -41,6 +42,13 @@ internal static class ModMenuCatalog
     internal static readonly string[] Languages = { "auto", "en", "es", "fr", "de", "pt", "pl", "ru", "ko", "zh", "ja" };
     // The steps life and mana can be announced at (VitalsAccessibility.Choices).
     internal static readonly string[] VitalSteps = { "1", "5", "10", "25" };
+
+    /// <summary>The [Controller bindings] options that lead the Controls controller page.</summary>
+    internal static readonly SettingSpec[] ControllerPage =
+    {
+        new("ModButton", "mod_button", Choices: LeAccess.Accessibility.Controls.ModButtons.Values),
+        new("LatchModButton", "latch_mod_button"),
+    };
 
     internal static readonly GroupSpec[] Groups =
     {
@@ -128,7 +136,6 @@ internal static class ModMenuCatalog
                 new("ControllerScanner", "exploration_scanner"),
                 new("RouteLegs", "exploration_route_legs", SettingUnit.None, 1, ZeroText: "menu.value.route_legs_off"),
                 new("ModifierMenu", "exploration_modifier_menu"),
-                new("LeftStickOnOtherPads", "exploration_left_stick"),
             }),
             new("Landmarks", "landmarks", new SettingSpec[]
             {

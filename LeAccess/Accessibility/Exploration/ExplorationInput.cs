@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BepInEx.Configuration;
 using LeAccess.Accessibility.Controls;
 using Rewired;
@@ -7,104 +8,95 @@ using static LeAccess.Accessibility.Navigation.NavigationObjectLifetime;
 
 namespace LeAccess.Accessibility.Exploration;
 
-// One command per frame from the mod button (Create, or L3 on other pads) plus a bound pad input, or from the keyboard.
-// The bindings are the live ModBindings set. While the modifier is held in gameplay the game bindings of every button
-// and both triggers are switched off, so a face button does not also cast or interact; each is restored once its
-// button is up.
+// One command per frame from the mod button (held, or latched by a tap) plus a bound pad input, or from the keyboard.
+// The bindings are the live ModBindings set. ModifierHold switches off the mod button's own game binding while gameplay
+// owns input, and every button and both triggers of every pad while the layer is on.
 internal static class ExplorationInput
 {
-    private readonly struct Suppressed
+    private sealed class Reading
     {
-        internal readonly ActionElementMap Element;
-        internal readonly Joystick Joystick;
-        internal readonly int ButtonId;
-        internal readonly bool IsAxis;
-        internal Suppressed(ActionElementMap element, Joystick joystick, int buttonId, bool isAxis)
-        { Element = element; Joystick = joystick; ButtonId = buttonId; IsAxis = isAxis; }
+        internal readonly List<LayerPad> Pads = new();
+        internal readonly Dictionary<int, PadFrame> Frames = new();
+        internal readonly HashSet<PadElement> Triggers = new();
+        internal readonly HashSet<PadElement> ModButtonElements = new();
+        // Mod buttons whose game action is not freed.
+        internal readonly HashSet<PadElement> UnfreedElements = new();
+        internal string Signature = "";
     }
-
-    private struct Reading
-    {
-        internal bool Modifier, LeftStickPad;
-        internal PadFrame Frame;
-        internal string Signature;
-    }
-
-    // A trigger still pulled this far keeps its binding off after the mod button is up.
-    private const float TriggerHeld = 0.2f;
 
     private static ConfigEntry<bool> _scanner;
     private static ConfigEntry<bool> _modifierMenu;
-    private static ConfigEntry<bool> _leftStickOnOtherPads;
-    private static readonly BindingSuppression<Suppressed> Ledger = new();
-    private static bool _previousModifier, _active, _minionLogged;
-    private static string _suppressionSignature;
+    private static readonly ModifierLayer Layer = new();
+    private static bool _minionLogged;
+    private static string _pads;
+    private static (int Maps, int Bindings, bool Latch, bool Scanner, bool Modifier) _setup;
     // Each pad's own element behind the template's L2 and R2 (-1 when unknown), by joystick id; logged when it changes.
-    private static readonly System.Collections.Generic.Dictionary<(int, PadInput), int> TriggerElements = new();
-    private static string _controllerFailure, _suppressionFailure, _keyboardFailure;
+    private static readonly Dictionary<(int, PadInput), int> TriggerElements = new();
+    private static readonly HashSet<(int, PadInput)> MissingModButtons = new();
+    private static string _controllerFailure, _lookupFailure, _keyboardFailure;
 
     internal static ModCommand Command { get; private set; }
     // The command whose bound trigger fired on a pad that cannot hold that trigger's game binding back.
     internal static ModCommand Unguarded { get; private set; }
+    // The layer is on: held or latched.
     internal static bool MenuHeld { get; private set; }
-    internal static bool MenuOpenedThisFrame { get; private set; }
+    internal static bool LayerEntered { get; private set; }
+    internal static bool LayerLeftCue { get; private set; }
+    // The pad whose layer is latched, or -1.
+    internal static int LatchedPad { get; private set; } = -1;
 
     internal static void Initialize(ConfigFile config)
     {
         _scanner = config.Bind("Exploration", "ControllerScanner", true,
             "Read the controller right stick as scanner commands while the mod button is held during gameplay (by default up/down change category, left/right change entry). Without the mod button the right stick stays with the game (minion commands).");
         _modifierMenu = config.Bind("Exploration", "ModifierMenu", true,
-            "Hold the controller Create/Share button (L3 on other pads, see LeftStickOnOtherPads) to use the controller commands: the scanner, the beacon, route tracing and the status readouts. Each command's button is set in [Controller bindings], or in the mod menu under Controls. The game button bindings are paused while the mod button is held.");
-        _leftStickOnOtherPads = config.Bind("Exploration", "LeftStickOnOtherPads", true,
-            "On pads other than DualSense/DualShock 4, whose Back/View button opens the game's controller menu, L3 is the mod button instead of Create. The game's L3 overlay map is switched off on those pads during gameplay only; menus keep L3 (item comparison, forge).");
-        ModBindings.UseModifierOption(_leftStickOnOtherPads);
-        _previousModifier = _active = false;
-        _controllerFailure = _suppressionFailure = _keyboardFailure = null;
+            "Hold the mod button (see [Controller bindings] ModButton) to use the controller commands: the scanner, the beacon, route tracing and the status readouts. Each command's button is set in [Controller bindings], or in the mod menu under Controls. The game button bindings are paused while the mod button is held.");
+        _pads = null;
+        _controllerFailure = _lookupFailure = _keyboardFailure = null;
         TriggerElements.Clear();
+        MissingModButtons.Clear();
     }
 
     internal static void Update(bool gameplay)
     {
-        Command = ModCommand.None;
-        Unguarded = ModCommand.None;
-        MenuHeld = false;
-        MenuOpenedThisFrame = false;
+        Clear();
         if (_scanner is null) return;
         try
         {
-            var reading = ReadControllers(_scanner.Value, _modifierMenu.Value, _leftStickOnOtherPads.Value);
-            bool wentDown = reading.Modifier && !_previousModifier;
-            _previousModifier = reading.Modifier;
-            if (!gameplay)
-            {
-                RestoreAll("left gameplay");
-                LeftStickModifier.Release();
-                _active = false;
-                return;
-            }
-            if (reading.LeftStickPad) LeftStickModifier.Hold(CurrentPlayer(), reading.Signature);
-            else LeftStickModifier.Release();
-            if (!reading.Modifier) { _active = false; _minionLogged = false; }
-            else if (wentDown)
-            {
-                _active = true;
-                MenuOpenedThisFrame = true;
-                Suppress(reading.Signature);
-            }
-            if (_active && reading.Signature != _suppressionSignature)
-            {
-                // The joystick set changed under us: give everything back; the next press starts afresh.
-                RestoreAll("controllers changed");
-                _active = false;
-            }
-            if (!_active && Ledger.Count > 0) ReleaseWhenButtonsUp();
-            MenuHeld = _active;
-            if (_active) BlockMinionCommand();
+            bool scanner = _scanner.Value, modifier = _modifierMenu.Value, latch = ModBindings.LatchModButton;
+            var player = CurrentPlayer();
+            var table = ModBindings.Set?.Current;
+            var reading = Read(player, table, scanner, modifier);
+
+            var setup = (ModifierHold.HardwareStamp(player), ModBindings.Set?.Version ?? 0, latch, scanner, modifier);
+            bool padsChanged = _pads != reading.Signature, changed = _setup != setup;
+            _pads = reading.Signature;
+            _setup = setup;
+            var layer = Layer.Step(new LayerFrame(Time.unscaledTimeAsDouble, modifier, gameplay, ModMenu.ModMenu.IsOpen,
+                latch, padsChanged, changed, reading.Pads));
+
+            var request = ModifierHold.ModButtonElements;
+            request.Clear();
+            if (gameplay && modifier) request.UnionWith(reading.ModButtonElements);
+            ModifierHold.ReturnAtOnce.Clear();
+            if (!gameplay) ModifierHold.ReturnAtOnce.UnionWith(reading.UnfreedElements);
+            ModifierHold.LayerOn = layer.Active;
+            ModifierHold.LayerTriggers.Clear();
+            ModifierHold.LayerTriggers.UnionWith(reading.Triggers);
+            ModifierHold.Apply(player, setup.Item1);
+
+            MenuHeld = layer.Active;
+            LayerEntered = layer.Entered;
+            LayerLeftCue = layer.LeaveCue;
+            LatchedPad = layer.Latched ? layer.Owner : -1;
+            if (layer.Active) BlockMinionCommand();
+            else _minionLogged = false;
+            if (!gameplay) return;
 
             var command = KeyboardCommand();
-            if (command == ModCommand.None && ModBindings.Set is { } bindings)
+            if (command == ModCommand.None && table != null)
             {
-                var resolution = bindings.Current.ResolvePad(reading.Frame, _active);
+                var resolution = ModifierLayer.Resolve(table, layer, reading.Frames);
                 command = resolution.Command;
                 Unguarded = resolution.Unguarded;
             }
@@ -112,34 +104,36 @@ internal static class ExplorationInput
         }
         catch (Exception ex)
         {
-            Command = ModCommand.None;
-            Unguarded = ModCommand.None;
-            MenuHeld = false;
-            MenuOpenedThisFrame = false;
-            _active = false;
+            Clear();
+            Layer.Reset();
             ReportFailure("Exploration input", ex, ref _controllerFailure);
-            RestoreAll("input error");
-            LeftStickModifier.Release();
+            ModifierHold.ReleaseAll("input error");
         }
     }
 
-    internal static void Cleanup()
+    private static void Clear()
     {
         Command = ModCommand.None;
         Unguarded = ModCommand.None;
         MenuHeld = false;
-        MenuOpenedThisFrame = false;
-        _active = false;
-        RestoreAll("cleanup");
-        LeftStickModifier.Release();
-        TriggerElements.Clear();
+        LayerEntered = false;
+        LayerLeftCue = false;
+        LatchedPad = -1;
     }
 
-    private static Reading ReadControllers(bool stick, bool modifier, bool leftStickOnOtherPads)
+    internal static void Cleanup()
     {
-        var reading = new Reading { Signature = "" };
+        Clear();
+        Layer.Reset();
+        ModifierHold.ReleaseAll("cleanup");
+        TriggerElements.Clear();
+        MissingModButtons.Clear();
+    }
+
+    private static Reading Read(Player player, CommandTable table, bool stick, bool modifier)
+    {
+        var reading = new Reading();
         if (!stick && !modifier) return reading;
-        var player = CurrentPlayer();
         var joysticks = player?.controllers?.Joysticks;
         if (joysticks is null || joysticks.WasCollected) return reading;
         var collection = joysticks.TryCast<Il2CppSystem.Collections.Generic.ICollection<Joystick>>();
@@ -150,78 +144,52 @@ internal static class ExplorationInput
             if (joystick is null || joystick.WasCollected) continue;
             reading.Signature += $"{joystick.id};";
             var template = joystick.GetTemplate<IGamepadTemplate>();
-            if (template is null || template.WasCollected) continue;
-            if (modifier)
-            {
-                var own = PadTemplateReader.Modifier(joystick, leftStickOnOtherPads);
-                if (own == PadInput.LeftStickPress) reading.LeftStickPad = true;
-                if (PadTemplateReader.Down(template, own)) reading.Modifier = true;
-                var frame = new PadFrame();
-                PadTemplateReader.Pressed(template, ref frame, stick);
-                // The pad's own mod button never counts as a command press.
-                frame.Clear(own);
-                foreach (var trigger in Triggers)
-                    if (frame.Has(trigger) && TriggerElement(joystick, trigger, refresh: false) < 0) frame.Demote(trigger);
-                reading.Frame.Merge(frame);
-            }
+            if (template is null || template.WasCollected || !modifier || table is null) continue;
+            var own = PadTemplateReader.Modifier(joystick);
+            HoldModButton(reading, joystick, template, own);
+            var frame = new PadFrame();
+            PadTemplateReader.Pressed(template, ref frame, stick);
+            // The pad's own mod button never counts as a command press.
+            frame.Clear(own);
+            var modButton = PadTemplateReader.Button(template, own);
+            bool modPressed = modButton is not null && !modButton.WasCollected && modButton.justPressed;
+            int left = TriggerElement(joystick, PadInput.LeftTrigger, refresh: modPressed);
+            int right = TriggerElement(joystick, PadInput.RightTrigger, refresh: modPressed);
+            if (left < 0) frame.Demote(PadInput.LeftTrigger);
+            if (right < 0) frame.Demote(PadInput.RightTrigger);
+            var (bound, unbound) = ModifierLayer.Classify(frame, table);
+            bool otherDown = PadTemplateReader.AnyOtherDown(template, own, ModifierHold.TriggerHeld);
+            // A button the template does not name, such as the touchpad. A trigger starting to move can report a button too.
+            if (!otherDown && !modPressed && frame.Pressed == 0 && frame.Unguarded == 0 && joystick.GetAnyButtonDown() &&
+                PadTemplateReader.TriggersAtRest(template))
+                unbound = true;
+            reading.Pads.Add(new LayerPad(joystick.id, PadTemplateReader.Down(template, own),
+                otherDown || frame.Pressed != 0 || frame.Unguarded != 0 || unbound, bound, unbound,
+                PadTemplateReader.LeftStickPush(template)));
+            reading.Frames[joystick.id] = frame;
+            if (left >= 0) reading.Triggers.Add(new PadElement(joystick.id, left, true));
+            if (right >= 0) reading.Triggers.Add(new PadElement(joystick.id, right, true));
         }
         return reading;
     }
 
-    private static readonly PadInput[] Triggers = { PadInput.LeftTrigger, PadInput.RightTrigger };
+    // Found through the template, never by action, so in-game rebinds are respected. Unknown: the game is left alone.
+    private static void HoldModButton(Reading reading, Joystick joystick, IGamepadTemplate template, PadInput own)
+    {
+        bool frees = ModButtons.Frees(own, PadTemplateReader.IsPlayStation(joystick));
+        int element = PadTemplateReader.ButtonElement(template, own);
+        if (element >= 0)
+            (frees ? reading.ModButtonElements : reading.UnfreedElements).Add(new PadElement(joystick.id, element, false));
+        else if (MissingModButtons.Add((joystick.id, own)))
+            Plugin.Log.LogWarning($"[Exploration input] {own} element unknown on pad={joystick.id}; its game action " +
+                (frees ? "stays on" : "waits for the button's release after gameplay ends"));
+    }
 
     private static Player CurrentPlayer()
     {
         var manager = EpochInputManager.instance;
         var player = IsAlive(manager) ? manager.rewiredPlayer : null;
         return player is null || player.WasCollected ? null : player;
-    }
-
-    private static void Suppress(string signature)
-    {
-        try
-        {
-            var player = CurrentPlayer();
-            var joysticks = player?.controllers?.Joysticks;
-            var collection = joysticks?.TryCast<Il2CppSystem.Collections.Generic.ICollection<Joystick>>();
-            if (collection is null) return;
-            _suppressionSignature = signature;
-            int before = Ledger.Count;
-            for (int index = 0; index < collection.Count; index++)
-            {
-                var joystick = joysticks[index];
-                if (joystick is null || joystick.WasCollected) continue;
-                int leftTrigger = TriggerElement(joystick, PadInput.LeftTrigger, refresh: true);
-                int rightTrigger = TriggerElement(joystick, PadInput.RightTrigger, refresh: true);
-                var maps = player.controllers.maps.GetMaps(ControllerType.Joystick, joystick.id);
-                int mapCount = maps.TryCast<Il2CppSystem.Collections.Generic.ICollection<ControllerMap>>()?.Count ?? 0;
-                for (int m = 0; m < mapCount; m++)
-                {
-                    var map = maps[m];
-                    if (map is null || map.WasCollected) continue;
-                    var elements = map.AllMaps;
-                    int elementCount = elements.TryCast<Il2CppSystem.Collections.Generic.ICollection<ActionElementMap>>()?.Count ?? 0;
-                    for (int e = 0; e < elementCount; e++)
-                    {
-                        var element = elements[e];
-                        if (element is null || element.WasCollected || !element.enabled) continue;
-                        // The triggers are axes in the pad's own map; their abilities must not fire under the chord.
-                        bool axis = element.elementType == ControllerElementType.Axis &&
-                            (element.elementIdentifierId == leftTrigger || element.elementIdentifierId == rightTrigger);
-                        if (element.elementType != ControllerElementType.Button && !axis) continue;
-                        element.enabled = false;
-                        Ledger.Record(new Suppressed(element, joystick, element.elementIdentifierId, axis));
-                    }
-                }
-            }
-            Plugin.Log.LogInfo($"[Exploration input] game button bindings paused: {Ledger.Count - before}");
-        }
-        catch (Exception ex)
-        {
-            ReportFailure("Exploration suppression", ex, ref _suppressionFailure);
-            RestoreAll("suppression error");
-            _active = false;
-        }
     }
 
     // The pad's own element behind a trigger: looked up afresh when the mod button goes down (refresh), else the last
@@ -247,7 +215,7 @@ internal static class ExplorationInput
         try { return PadTemplateReader.TriggerElement(joystick.GetTemplate<IGamepadTemplate>(), trigger, out reason); }
         catch (Exception ex)
         {
-            ReportFailure("Exploration trigger lookup", ex, ref _suppressionFailure);
+            ReportFailure("Exploration trigger lookup", ex, ref _lookupFailure);
             reason = $"lookup failed: {ex.GetType().Name}";
             return -1;
         }
@@ -259,25 +227,9 @@ internal static class ExplorationInput
         var manager = EpochInputManager.instance;
         if (!IsAlive(manager)) return;
         if (manager.canControllerMinionCommand && !_minionLogged)
-            Plugin.Log.LogInfo("[Exploration input] game minion command held back while Create is down");
+            Plugin.Log.LogInfo("[Exploration input] game minion command held back while the mod button is on");
         _minionLogged = manager.canControllerMinionCommand || _minionLogged;
         manager.canControllerMinionCommand = false;
-    }
-
-    private static void ReleaseWhenButtonsUp()
-    {
-        Ledger.ReleaseWhenUp(item => !item.Joystick.WasCollected && (item.IsAxis
-                ? Math.Abs(item.Joystick.GetAxisById(item.ButtonId)) > TriggerHeld
-                : item.Joystick.GetButtonById(item.ButtonId)),
-            item => item.Element.enabled = true);
-        if (Ledger.Count == 0) Plugin.Log.LogInfo("[Exploration input] game button bindings restored");
-    }
-
-    private static void RestoreAll(string reason)
-    {
-        if (Ledger.Count == 0) return;
-        int count = Ledger.RestoreAll(item => item.Element.enabled = true);
-        Plugin.Log.LogInfo($"[Exploration input] game button bindings restored ({reason}): {count}");
     }
 
     private static ModCommand KeyboardCommand()
