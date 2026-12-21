@@ -43,11 +43,12 @@ internal static class ModMenuCatalog
     // The steps life and mana can be announced at (VitalsAccessibility.Choices).
     internal static readonly string[] VitalSteps = { "1", "5", "10", "25" };
 
-    /// <summary>The [Controller bindings] options that lead the Controls controller page.</summary>
-    internal static readonly SettingSpec[] ControllerPage =
+    /// <summary>The options that lead the Controls controller page, with their config section.</summary>
+    internal static readonly (string Section, SettingSpec Spec)[] ControllerPage =
     {
-        new("ModButton", "mod_button", Choices: LeAccess.Accessibility.Controls.ModButtons.Values),
-        new("LatchModButton", "latch_mod_button"),
+        ("Exploration", new("ModifierMenu", "controller_commands")),
+        ("Controller bindings", new("ModButton", "mod_button", Choices: LeAccess.Accessibility.Controls.ModButtons.Values)),
+        ("Controller bindings", new("LatchModButton", "latch_mod_button")),
     };
 
     internal static readonly GroupSpec[] Groups =
@@ -135,7 +136,6 @@ internal static class ModMenuCatalog
                 new("Discoveries", "exploration_discoveries"),
                 new("ControllerScanner", "exploration_scanner"),
                 new("RouteLegs", "exploration_route_legs", SettingUnit.None, 1, ZeroText: "menu.value.route_legs_off"),
-                new("ModifierMenu", "exploration_modifier_menu"),
             }),
             new("Landmarks", "landmarks", new SettingSpec[]
             {

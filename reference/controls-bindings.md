@@ -60,7 +60,8 @@ keyboard `ModMenu` entry that ends up none is reset to its default.
 
 `[Controller bindings] ModButton` is `default` (Create on PlayStation pads, L3 on the others), `Back` (Create or View on
 every pad) or `LeftStickPress` (L3 on every pad); unreadable text counts as `default`. `LatchModButton` is off by
-default. Both lead the Controller page and apply live. The retired `Exploration/LeftStickOnOtherPads` migrates once:
+default. Both apply live. The Controller page starts with `Exploration/ModifierMenu` ("Controller commands"), then
+these two. The retired `Exploration/LeftStickOnOtherPads` migrates once:
 true keeps `default`, false writes `Back` unless a choice was already made (`ModButtons`, `ModBindings`).
 
 ### Freeing its game action

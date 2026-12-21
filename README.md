@@ -292,7 +292,8 @@ distances** (how far each kind of object carries; 0 follows the object distance)
 The **Controls** group has a **Controller** page and a **Keyboard** page. Each lists every mod command (the settings menu
 itself, the scanner's category and entry moves, repeat, beacon lock, route trace, and the life and mana, gold, level and
 minion reports) with its current button or key, or "unbound". The tables above are the defaults. The Controller page
-starts with the **Mod button** choice and **Latch the mod button**.
+starts with **Controller commands** (turns the mod button's commands on or off; the settings menu still opens), the
+**Mod button** choice and **Latch the mod button**.
 
 - Cross (Enter on the keyboard) on a command says to press the new input and waits five seconds. Press the button, or
   the key with any Ctrl, Shift and Alt you want held, and it is bound. Escape, the mod button or the timeout cancels.

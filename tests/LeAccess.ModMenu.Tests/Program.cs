@@ -135,9 +135,9 @@ foreach (var section in ModMenuCatalog.Sections)
             $"texts for {spec.Id}");
     }
 }
-foreach (var spec in ModMenuCatalog.ControllerPage)
+foreach (var (section, spec) in ModMenuCatalog.ControllerPage)
 {
-    listed.Add($"Controller bindings/{spec.Key}");
+    Check(listed.Add($"{section}/{spec.Key}"), $"{section}/{spec.Key} is on one page only");
     Check(ids.Add(spec.Id), $"unique id {spec.Id}");
     Check(english.ContainsKey($"menu.option.{spec.Id}") && english.ContainsKey($"menu.option.{spec.Id}.details"), $"texts for {spec.Id}");
 }
@@ -269,7 +269,7 @@ Equal(null, plain.Handle(MenuCommand.Reset).Speech, "Restore on an entry with no
 // The mod button choice is an ordinary left/right choice.
 {
     var setting = new FakeSetting(typeof(string), "default", "default");
-    var choiceItem = new SettingItem(setting, ModMenuCatalog.ControllerPage[0], "Mod button", null, value => "name:" + value);
+    var choiceItem = new SettingItem(setting, ModMenuCatalog.ControllerPage.First(option => option.Spec.Id == "mod_button").Spec, "Mod button", null, value => "name:" + value);
     Equal("name:default", choiceItem.Value, "the choice reads by name");
     choiceItem.Adjust(1);
     Equal("Back", (string)setting.Value, "right moves to Back");

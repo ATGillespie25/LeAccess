@@ -17,6 +17,7 @@ Added:
 Changed:
 
 - The mod button's own game action is now off during gameplay whichever button it is, respecting in-game rebinds.
+- The Exploration page's "Mod button" on/off option is now "Controller commands", first on the Controller page.
 - The settings menu chord uses the mod button only; L3 plus L1 no longer opens it where Create is the mod button.
 
 ## 16 December 2026 — version 0.2.13

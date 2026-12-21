@@ -70,7 +70,8 @@ internal static class ModMenuPages
         var pages = ModMenuCatalog.Sections.Where(other => other.Section == section.Section).ToList();
         if (pages[0].Id == section.Id)
             items.AddRange(Unlisted(config, section.Section,
-                new HashSet<string>(pages.SelectMany(page => page.Options).Select(spec => spec.Key))));
+                new HashSet<string>(pages.SelectMany(page => page.Options).Select(spec => spec.Key)
+                    .Concat(ModMenuCatalog.ControllerPage.Where(option => option.Section == section.Section).Select(option => option.Spec.Key)))));
         return items;
     }
 

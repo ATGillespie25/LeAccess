@@ -109,8 +109,8 @@ internal static class ModMenu
     private static List<MenuItem> ControllerPageOptions()
     {
         var items = new List<MenuItem>();
-        foreach (var spec in ModMenuCatalog.ControllerPage)
-            if (ModMenuPages.Find(_config, ModBindings.PadSection, spec.Key) is { } entry) items.Add(ModMenuPages.Item(entry, spec));
+        foreach (var (section, spec) in ModMenuCatalog.ControllerPage)
+            if (ModMenuPages.Find(_config, section, spec.Key) is { } entry) items.Add(ModMenuPages.Item(entry, spec));
         return items;
     }
 
